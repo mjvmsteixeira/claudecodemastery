@@ -74,7 +74,8 @@ Antes de recomendar qualquer um destes, confrontar com `graphify --help` da máq
 ## Levantamento (o caso de uso de auditoria)
 
 ```bash
-graphify extract --code-only .              # AST puro
+graphify extract . --code-only              # AST puro. O caminho vem ANTES da opção:
+                                            # `extract --code-only .` falha com «must specify a path to scan»
 graphify extract --postgres "<DSN>"         # schema PostgreSQL vivo: tabelas, views, funções, FKs
 graphify extract --cargo                    # deps crate→crate
 graphify diagnose multigraph --json         # risco de colapso de arestas same-endpoint
@@ -86,6 +87,24 @@ Nota do `--help`: com `--postgres`, **detalhe ao nível de coluna não é repres
 
 - `graph.json` existe? É mais velho que o último commit (`GRAPH_STALE_DAYS`)? → **WARN: grafo stale**; remediar com `graphify update .` (sem LLM).
 - Os git hooks estão instalados? `graphify hook status`.
+- **O grafo tem só código?** Contar os nós por tipo; `document`, `paper` ou `image` → **WARN: corpus fora do contrato** (sobrepõe-se à camada humana).
+
+  ```bash
+  jq -r '[.nodes[] | (.file_type // "?")] | group_by(.) | map("\(.[0]): \(length)") | join(", ")' graphify-out/graph.json
+  ```
+
+  Medir pelos nós, não pela chave `code_only` do `graphify-out/.graphify_build_state.json`: verificado a 2026-12-06 (v0.9.127), a chave ficou `false` depois de um `extract . --code-only` que deixou o grafo só com código.
+
+  **O `--code-only` não limpa um grafo que já tem documentação.** O `extract` junta ao `graph.json` existente: re-extrai o código e mantém os nós de documentação de uma extracção anterior, com ou sem `--force` (verificado: 1426 nós `document` antes e depois). Para os retirar, reconstrói-se a partir de um grafo vazio, guardando o actual:
+
+  ```bash
+  cp graphify-out/graph.json graphify-out/graph.pre-code-only-$(date +%Y%m%d).json
+  rm graphify-out/graph.json
+  graphify extract . --code-only
+  graphify cluster-only . --no-label        # regenera o GRAPH_REPORT.md sem LLM
+  ```
+
+  Sem `--no-label`, o `cluster-only` chama um LLM para dar nome às comunidades. Com ele, os nomes ficam «Community N». O `graphify update .` que os git hooks correm não volta a trazer documentação (verificado na mesma data).
 - `.claudeignore` cobre `graph.json` e `graphify-out/`? → senão **WARN: prompt cache invalidada a cada commit**.
 - Existe `~/.graphify/global-graph.json`? → **WARN: âmbito global** (devia ser por-projecto).
 - Existe `graphify-out/memory/` ou `reflections/LESSONS.md`? → **CRIT: ambição episódica activa** (invade o MemPalace).
@@ -93,4 +112,4 @@ Nota do `--help`: com `--postgres`, **detalhe ao nível de coluna não é repres
 
 ## Se a camada estiver ausente
 
-Reportar o trade-off, não silêncio: *"sem Graphify, perguntas de estrutura/impacto caem em grep e leitura de ficheiros — mais tokens, menos precisão. Custo de instalar: `uv tool install graphifyy==<ver>` + `graphify extract --code-only .` (offline, sem API key)."*
+Reportar o trade-off, não silêncio: *"sem Graphify, perguntas de estrutura/impacto caem em grep e leitura de ficheiros — mais tokens, menos precisão. Custo de instalar: `uv tool install graphifyy==<ver>` + `graphify extract . --code-only` (offline, sem API key)."*
