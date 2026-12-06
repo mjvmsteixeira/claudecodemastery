@@ -123,7 +123,7 @@ Duas leituras, indistinguíveis de dentro do repositório:
 | existem famílias de governança no `<ORG>.MTZ.SEC.006` que nunca chegaram aqui | problema de **documentação** — transcreve-se e fecha |
 | não existem | **lacuna real de conformidade** — precisa de plano, responsável e prazo |
 
-Pergunta concreta a fazer a quem detém o documento: **o `<ORG>.MTZ.SEC.006` tem famílias com os prefixos `C`, `S`, `O` ou `P`?** Estes quatro prefixos apareceram numa proposta de taxonomia interna (`docs/wire-defaults-aprovacao/01-catalogo-controlos.md`, 2026-05-20) que **nunca foi confirmada contra o documento externo** — podem ser reais, podem ter sido inventados aqui. Ver o precedente abaixo antes de assumir qualquer das hipóteses.
+Pergunta concreta a fazer a quem detém o documento: **o `<ORG>.MTZ.SEC.006` tem famílias com os prefixos `C`, `S`, `O` ou `P`?** Estes quatro prefixos apareceram numa proposta de taxonomia interna de 2026-05-20 (`01-catalogo-controlos.md`, um documento local que nunca foi versionado e que já não existe em disco, verificado a 2026-12-06) que **nunca foi confirmada contra o documento externo** — podem ser reais, podem ter sido inventados aqui. Ver o precedente abaixo antes de assumir qualquer das hipóteses.
 
 ### 3 · ISO 27001 — bloqueio diferente, não depende deste inventário
 
