@@ -1,11 +1,11 @@
 ---
 name: memory-doctor
-description: Auditoria e governança do setup de memória do agente em 3 camadas disjuntas — episódica (MemPalace, conversas), estrutural (Graphify, AST de código) e humana (docs/Obsidian). Inventaria e provisiona o que falta, audita cada camada, arbitra colisões entre elas (mandatos duplicados no CLAUDE.md, hooks sobre Read/Glob, sobreposição de corpus, orçamento de tools) e propõe uma regra de encaminhamento única. Read-only por defeito; instalação, upgrade e escrita de configuração só com confirmação explícita. Dispara em "memory doctor", "saúde da memória", "audit de memória", "mempalace doctor", "graphify", "as ferramentas de memória colidem", "regra de encaminhamento". NÃO confundir com claude-deep-audit (configuração Claude Code) nem com os audits de projecto do devkit.
+description: Auditoria e governança do setup de memória do agente em 4 camadas disjuntas — episódica (MemPalace, conversas), estrutural (Graphify, AST de código), humana (docs/Obsidian) e operacional (auto-memory do Claude Code). Inventaria e provisiona o que falta, audita cada camada, arbitra colisões entre elas (mandatos duplicados no CLAUDE.md, hooks sobre Read/Glob, sobreposição de corpus, orçamento de tools, regra revogada ainda viva noutra camada) e propõe uma regra de encaminhamento única. Read-only por defeito; instalação, upgrade e escrita de configuração só com confirmação explícita. Dispara em "memory doctor", "saúde da memória", "audit de memória", "mempalace doctor", "graphify", "as ferramentas de memória colidem", "regra de encaminhamento". NÃO confundir com claude-deep-audit (configuração Claude Code) nem com os audits de projecto do devkit.
 ---
 
 # memory-doctor
 
-Auditoria e governança das 3 camadas de memória do agente. Read-only por defeito; **doctor é o modo, router é o superset** (`--apply` é opt-in).
+Auditoria e governança das 4 camadas de memória do agente. Read-only por defeito; **doctor é o modo, router é o superset** (`--apply` é opt-in).
 
 **Separar o check da acção.** O *check* de versão/upgrade (Gate 0) corre **sempre e primeiro** — é read-only e não depende do `--apply`. Só a *acção* (instalar, actualizar, escrever no CLAUDE.md) é que é opt-in e gated. Reportar "estás N versões atrás" nunca precisa de `--apply`; aplicar o upgrade precisa.
 
@@ -24,15 +24,16 @@ Duas ferramentas a registar independentemente "o que funcionou" produzem **memó
 
 **O default é `project`.** Sem isto a skill divaga: numa corrida real varreu 13 repos, 90.000 drawers de outros projectos e um vault Obsidian de um projecto em pausa — tudo verdadeiro, nada accionável para quem estava a trabalhar aqui.
 
-**As três camadas têm âmbitos naturais diferentes, e é isso que torna o problema difícil:**
+**As camadas têm âmbitos naturais diferentes, e é isso que torna o problema difícil:**
 
 | Camada | Âmbito natural | Porquê |
 |---|---|---|
 | Estrutural | **projecto** | `graphify-out/graph.json` vive dentro do repo |
 | Episódica | **máquina** | há **um só** palácio em `~/.mempalace/`, partilhado por tudo |
 | Humana | **projecto** | `docs/`, `design-review/` vivem no repo |
+| Operacional | **projecto** | uma pasta `memory/` por directório de lançamento, em `~/.claude/projects/` |
 
-Duas são por-projecto e uma é global. Um fan-out uniforme não produz relatório coerente de projecto sem esta secção.
+Três são por-projecto e uma é global. Um fan-out uniforme não produz relatório coerente de projecto sem esta secção.
 
 ### A regra que resolve
 
@@ -45,6 +46,7 @@ O critério é *"isto afecta o projecto onde estou?"*, não *"isto é global?"*.
 | **Estrutural** | grafo deste repo: frescura, hooks, `.claudeignore`, âmbito | + cobertura N projectos / M grafos, ordenada por actividade |
 | **Episódica** | wings deste projecto + **toda a saúde global** (ver abaixo) | + todos os wings, C3 completo, distribuição de corpus |
 | **Humana** | `docs/`, `design-review/`, vault **deste** repo | + inventário de vaults da máquina |
+| **Operacional** | a pasta `memory/` deste projecto | + contagem de pastas `memory/` da máquina |
 | **Colisões** | as que se manifestam aqui | todas |
 
 **Sobem sempre, em qualquer scope** — porque degradam este projecto: versões e upgrades (Gate 0), divergência SQLite↔HNSW, estado do daemon e da lease, jobs falhados, quarentena, backups, orçamento de tools.
@@ -56,15 +58,26 @@ O critério é *"isto afecta o projecto onde estou?"*, não *"isto é global?"*.
 # um directório de trabalho pode conter o repo numa subpasta.
 PROJ_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 PROJ_NAME=$(basename "$PROJ_ROOT")
-PROJ_SLUG=$(printf '%s' "$PROJ_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '_' | sed 's/_*$//')
+slug() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '_' | sed 's/_*$//'; }
 
-# Wings candidatos. A convenção NÃO é única: observam-se as duas formas em
-# simultâneo no mesmo palácio (`abaco` e `wing_abaco`), resíduo de migrações.
-# Por isso aceitam-se ambas — e há wings-hash (`wing_1b1e285a2e1e`) que não
-# mapeiam para nome nenhum.
-WINGS=$(mempalace status 2>/dev/null | grep -oE 'WING: [a-z0-9_.-]+' | sed 's/WING: //' \
-        | grep -xE "(wing_)?${PROJ_SLUG}" || true)
+# Nomes candidatos: a raiz git E o directório de lançamento da sessão.
+# O hook do MemPalace escolhe o wing pelo `cwd` gravado no transcrito
+# (`_project_wing` em hooks_cli.py), não pela raiz git. Com o repo numa
+# subpasta do directório de trabalho, as sessões ficam no wing do PAI e a
+# raiz git só resolve o wing do `mine` manual. Verificado a 2026-12-06:
+# raiz git `plugins`, sessões em `claudecodemastery`; só com os dois nomes
+# se apanham os quatro wings do projecto.
+CANDS=$(for d in "$PROJ_ROOT" "$PWD" "${CLAUDE_PROJECT_DIR:-}"; do
+          [ -n "$d" ] && slug "$(basename "$d")"; echo; done | sort -u | grep . | paste -sd'|' -)
+
+# A convenção NÃO é única: observam-se as duas formas em simultâneo no mesmo
+# palácio (`abaco` e `wing_abaco`), resíduo de migrações. Por isso aceitam-se
+# ambas — e há wings-hash (`wing_1b1e285a2e1e`) que não mapeiam para nome nenhum.
+WINGS=$(mempalace status 2>/dev/null | grep -oE 'WING: [^ ]+' | sed 's/WING: //' \
+        | grep -xE "(wing_)?(${CANDS})" || true)
 ```
+
+O relatório diz **de que nome veio cada wing** (raiz git ou directório de lançamento). Um projecto com sessões lançadas de vários directórios tem wings que nenhuma destas duas pistas apanha; nesse caso dizê-lo, em vez de dar a lista por completa.
 
 **Se nenhum wing corresponder, dizê-lo — não alargar em silêncio.** Reportar *"camada episódica não filtrável para este projecto (nenhum wing corresponde a `<slug>`); a reportar apenas saúde global"*. Alargar para o palácio inteiro por falha de correspondência é exactamente o divagar que este parâmetro existe para impedir.
 
@@ -79,6 +92,7 @@ Cada agente da Fase 1 recebe **apenas a sua linha**.
 | **Episódica** | MemPalace | conversas (`--mode convos`) | porquê, quando, quem decidiu | não indexa código; não descreve estrutura |
 | **Estrutural** | Graphify | código, SQL, Terraform — **só** `extract --code-only` / `update` (AST local, sem API key) | o que chama o quê, raio de impacto | não guarda decisões (`reflect`, `save-result`, learning overlay); não escreve no CLAUDE.md; nada `--global`; sem backend LLM |
 | **Humana** | Obsidian / docs | docs, runbooks, legal | o que preciso de ler e citar | não é índice de código nem de conversas |
+| **Operacional** | auto-memory do Claude Code | factos operacionais curtos: preferências, correcções, ponteiros | como devo trabalhar aqui | não guarda transcrições nem código; não é registo de decisões nem de rationale |
 | *(directa)* | ler o ficheiro | um ficheiro concreto | o conteúdo exacto | — |
 
 ## Fluxo
@@ -88,7 +102,7 @@ Cada agente da Fase 1 recebe **apenas a sua linha**.
    0a. camadas de memória         → mempalace, graphifyy: instalado vs latest (PyPI)
    0b. plugins prumo + MCP        → delega a /prumo-upgrade (não duplica)
    0c. ausente?                   → propõe instalar (identidade PyPI + versão pinada)
-1. Fan-out: 3 agentes            → 1 por camada, em paralelo, cada um só com o seu contrato
+1. Fan-out: 4 agentes            → 1 por camada, em paralelo, cada um só com o seu contrato
 2. Árbitro                       → colisões cross-camada + resolução de rota (references/arbitro.md)
 3. Relatório                     → versões/upgrades primeiro, depois camadas + colisões + regra
 4. Governança (--apply)          → router (references/routing-rule.md), gated pelos 3 Gates
@@ -181,7 +195,7 @@ O `prumo-base` é foundacional e não depende do devkit — estes gates são **p
 
 Backup antes de escrever: `.bak` ao lado do ficheiro, ou `prumo_backup` se o `prumo-common.sh` existir.
 
-## 1. Fan-out — 3 agentes
+## 1. Fan-out — 4 agentes
 
 Lançar **em paralelo**, um por camada. Cada agente recebe **só a sua linha** do contrato de âmbito + a sua reference + **o âmbito resolvido**.
 
@@ -192,14 +206,17 @@ Lançar **em paralelo**, um por camada. Cada agente recebe **só a sua linha** d
 | Episódico (MemPalace) | `references/camada-episodica.md` |
 | Estrutural (Graphify) | `references/camada-estrutural.md` |
 | Humano (docs/Obsidian) | `references/camada-humana.md` |
+| Operacional (auto-memory) | `references/camada-operacional.md` |
 
 Cada agente audita **saúde** *e* **fidelidade ao âmbito** da sua ferramenta. Se a camada estiver ausente, devolve *"ausente — eis o que ganharias e o custo"*, nunca silêncio.
+
+**Memórias fora do contrato.** As quatro camadas são as que esta skill conhece, não as que existem. Qualquer outro servidor MCP ou ferramenta com semântica de memória na sessão (um nome com `memory`, `remember`, `recall`, ou uma descrição que fale em memória persistente) entra no relatório como **«memória não contratada»**, com o nome e o número de tools. Não se audita por dentro; regista-se que existe, porque concorre pelo mesmo «consulta-me primeiro» e pelo orçamento de tools (C5).
 
 **Receita de introspecção (obrigatória):** derivar verdade-base do **código/CLI da própria ferramenta**, não da documentação. É o que faz a diferença — foi assim que se estabeleceu que `graph_stats.total_edges` conta tunnels *implícitos* e não é comparável com `list_tunnels`.
 
 ## 2. Árbitro
 
-Depois do fan-out, correr o **árbitro** — o único agente que não audita nenhuma ferramenta, e sim o **espaço entre elas**. Carregar `references/arbitro.md` e avaliar as 7 colisões:
+Depois do fan-out, correr o **árbitro** — o único agente que não audita nenhuma ferramenta, e sim o **espaço entre elas**. Carregar `references/arbitro.md` e avaliar as 8 colisões:
 
 | # | Colisão | Sev |
 |---|---|---|
@@ -210,6 +227,7 @@ Depois do fan-out, correr o **árbitro** — o único agente que não audita nen
 | C5 | Orçamento de tools (>`TOOL_BUDGET_WARN`) | WARN |
 | C6 | `.claudeignore` sem `graph.json` / `graphify-out/` | WARN |
 | C7 | Âmbito global (`~/.graphify/global-graph.json`) | WARN |
+| C8 | Regra revogada ou alterada na auto-memory ainda viva no MemPalace | WARN |
 
 **Anti-falso-verde:** uma colisão que não pode ser avaliada porque a camada está ausente reporta-se como **"não avaliável — camada X ausente"**, nunca como "sem colisão".
 
@@ -243,6 +261,8 @@ Fora deste relatório: <o que o scope excluiu, em uma linha>
 | Episódica | MemPalace v<x> | ✅ activa | <drawers, KG, backups> |
 | Estrutural | Graphify v<x> | ✅ activa | <graph.json, staleness, hooks> |
 | Humana | docs/Obsidian | ℹ️ ausente | <trade-off de não ter> |
+| Operacional | auto-memory | ✅ activa | <pasta, n.º de memórias, índice vs ficheiros> |
+- Memórias não contratadas: <servidor · n.º de tools, ou "nenhuma">
 
 ## ESCRITORES
 - mempalace-mcp vivos: <n>          (1 por sessão Claude aberta)
@@ -258,15 +278,21 @@ Fora deste relatório: <o que o scope excluiu, em uma linha>
 - ✅ C4 ambições episódicas — limpo (sem graphify-out/memory/)
 - ⚠️ C6 .claudeignore sem graph.json — invalida prompt cache a cada commit
 - ℹ️ C7 não avaliável — camada estrutural ausente
+- ⚠️ C8 regra viva em duas versões — memória `<nome>` (<data>) vs drawer <id> (<data>): <as duas frases>
 
 ## REGRA DE ENCAMINHAMENTO (proposta)
 <o bloco de references/routing-rule.md>
 
-## Acções recomendadas
-1. [UPGRADE] ... (o Gate 0 vem primeiro nas acções — um bug corrigido a montante não se depura)
-2. [CRIT] ...
-3. [WARN] ...
+## Para corrigir
+### P1 · <título em uma linha> — urgência: agora | esta semana | quando calhar
+- Evidência: <o output que o prova, uma linha>
+- Como: <o comando exacto, ou o passo>
+- Verificar: <comando + o output que se espera ver>
+- Muta: <não | sim — pede confirmação (Gate 3)>
+### P2 · ...
 ```
+
+**«Para corrigir» substitui a lista solta de acções.** Cada item tem de poder ser executado por quem não leu o resto do relatório, e é isso que os quatro campos garantem. Ordem: upgrades do Gate 0 primeiro (um bug corrigido a montante não se depura), depois CRIT, depois WARN. `Verificar` descreve **comportamento** (uma pesquisa que devolve resultados), nunca só um check que passa (Regra de ouro 5). Um achado sem correcção conhecida entra na mesma, com `Como: por investigar` e o que já se excluiu.
 
 As versões vivem na secção **UPGRADES** no topo — não repetir uma segunda tabela de versões no fim.
 
@@ -293,20 +319,33 @@ O router só age sobre colisões que o **árbitro detectou**. Cada acção é co
 | C4 ambições episódicas | Nomear os ficheiros a remover (`graphify-out/memory/`, `reflections/LESSONS.md`, overlays). **A remoção é do utilizador** — a skill não apaga corpus. | Não executa |
 | C6 `.claudeignore` | Acrescentar `graph.json` e `graphify-out/` | Sim (edita `.claudeignore` — é path protegido) — Gate 3 |
 | C7 âmbito global | Nomear `graphify global remove <tag>` | Não executa |
+| C8 regra em duas versões | Nomear a memória e os drawers em conflito e qual vale (a auto-memory). Apagar o drawer velho é do utilizador. | Não executa |
 
 **Instalação/upgrade (da Fase 0)** também passa por aqui: `uv tool install graphifyy==<ver>` (pinado, nunca `graphify`) e `graphify hook install` — cada um confirmado.
+
+### Corrida sem humano (agendada)
+
+O doctor corre a pedido, mas pode ser agendado. Numa corrida sem ninguém para confirmar, o Gate 3 não tem como ser cumprido, e por isso:
+
+- A corrida é **read-only** e o `--apply` é recusado. O produto é o relatório com a secção «Para corrigir».
+- Só se executa o que uma **política local escrita pelo utilizador** autorizar pelo nome, acção a acção. Essa política vive fora do plugin, na máquina de quem agenda; a skill não a traz nem a infere.
+- Mesmo com política, nunca correm sem humano: `mempalace sync --apply`, `repair`, rebuilds, `VACUUM`, apagar drawers ou backups, instalar ou actualizar. São as acções que destroem ou reescrevem dados.
+- Cada acção executada ao abrigo da política aparece no relatório com o comando, o resultado e a verificação. Uma correcção silenciosa é um defeito, mesmo que tenha corrido bem.
 
 ### O que o router NUNCA faz
 
 - Correr `graphify claude install` — faz o **oposto** (uninstall + regra nossa).
-- Apagar corpus, índices ou drawers do utilizador.
+- Apagar corpus, índices ou drawers do utilizador. Isto inclui `mempalace sync --apply`: é uma poda, e apaga os drawers de transcritos arquivados (ver `references/camada-episodica.md`).
+- Editar ou apagar ficheiros da auto-memory.
 - Actualizar uma ferramenta automaticamente.
 - Fazer append cego no CLAUDE.md — a escrita é sempre por marcadores, idempotente.
 
 ## Thresholds
 
 ```
-TOOL_BUDGET_WARN=35          # tools de memória num agente (MemPalace sozinho já traz 30)
+TOOL_BUDGET_WARN=60          # tools de memória na sessão, somando TODOS os servidores de memória.
+                             # Contar na sessão, nunca assumir: o MemPalace 3.12.0 expõe 47 (medido a 2026-12-06);
+                             # o valor antigo (35, para 30 tools) disparava sempre.
 VERSION_LAG_WARN=1           # ≥1 minor atrás → ler o changelog ANTES de investigar
 GRAPH_STALE_DAYS=7           # graph.json mais velho que o último commit
 
@@ -321,7 +360,7 @@ MINING_LAG_WARN=24h          # desde o último job de mine bem-sucedido
 
 ## Regras de ouro
 
-**1. Changelog antes de laboratório.** Antes de investigar **qualquer** sintoma, verificar a versão instalada e ler as notas de todas as releases em falta. Custa 30 segundos e pode terminar o diagnóstico ali — um bug que já está corrigido a montante não se depura, actualiza-se. Se o sintoma observado aparecer num changelog não instalado, a acção é o **upgrade**, não a investigação. **Isto aplica-se às três camadas**, não só à episódica. É precisamente o que o **Gate 0** (Fase 0) impõe: esta regra não é uma boa intenção no fundo da skill, é o primeiro passo executável — se o Gate 0 não correu, não há diagnóstico, há uma fila furada.
+**1. Changelog antes de laboratório.** Antes de investigar **qualquer** sintoma, verificar a versão instalada e ler as notas de todas as releases em falta. Custa 30 segundos e pode terminar o diagnóstico ali — um bug que já está corrigido a montante não se depura, actualiza-se. Se o sintoma observado aparecer num changelog não instalado, a acção é o **upgrade**, não a investigação. **Isto aplica-se a todas as camadas com versão**, não só à episódica. É precisamente o que o **Gate 0** (Fase 0) impõe: esta regra não é uma boa intenção no fundo da skill, é o primeiro passo executável — se o Gate 0 não correu, não há diagnóstico, há uma fila furada.
 
 **2. Nunca desligar uma guarda de integridade para destravar performance.** (Ex.: `MEMPALACE_MCP_ALLOW_PEER_WRITER=1` "resolve" o mining diferido trocando integridade por frescura — reabre a porta à corrupção.) Frescura recupera-se; um índice corrompido, não.
 

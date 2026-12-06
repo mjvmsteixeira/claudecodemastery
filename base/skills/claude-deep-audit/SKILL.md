@@ -176,7 +176,7 @@ Nenhuma é obrigatória — a auditoria funciona standalone.
 
 Skills irmãs nesta plugin-base (não obrigatórias, mas complementares):
 
-- **`memory-doctor`** — domínio distinto: faz audit das 3 camadas de memória, incluindo o **tool MemPalace** (vector DB com drawers/HNSW/Knowledge Graph em `~/.mempalace/`). Se o subagente 8 (Memory health) detectar uso de MemPalace pelo utilizador (presença de `~/.mempalace/`), recomendar como acção a invocação directa de `/mempalace:doctor` em vez de inferir saúde via filesystem.
+- **`memory-doctor`** — domínio distinto: faz audit das 4 camadas de memória, incluindo o **tool MemPalace** (vector DB com drawers/HNSW/Knowledge Graph em `~/.mempalace/`). Se o subagente 8 (Memory health) detectar uso de MemPalace pelo utilizador (presença de `~/.mempalace/`), recomendar como acção a invocação directa de `/mempalace:doctor` em vez de inferir saúde via filesystem.
 - **`/vault-audit`, `/vault-list`, `/vault-integrate`** (commands da mesma plugin-base) — se o subagente 7 (MCP servers audit) detectar API keys hardcoded ou `.mcp.json` git-tracked com creds, propor migração para Vault usando `/vault-integrate` como acção concreta em vez de só sinalizar como `CRITICAL`.
 - **Hook `vault-session-check.sh`** (SessionStart) — se o subagente 6 (Hooks audit) o detectar, classificar como conhecido e não como "comando inexistente"; descreve-se em `lib/vault-env.sh`.
 

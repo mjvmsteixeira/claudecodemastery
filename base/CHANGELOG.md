@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.0 — 2026-12-06
+
+**`memory-doctor`: quarta camada, colisão C8 e regras duras dos transcritos.** Vem de duas corridas reais em que a skill saiu verde sem ter olhado para o que falhou.
+
+- **Camada operacional (auto-memory do Claude Code):** entra no contrato, no fan-out (4 agentes) e no relatório, com reference própria (`references/camada-operacional.md`). Audita índice contra ficheiros, invasão de âmbito e decisões guardadas só ali.
+- **C8, regra revogada ou alterada ainda viva no MemPalace:** o árbitro cruza cada memória com pesquisas no palácio anteriores à data dela e reporta com as duas frases citadas. «Limpa» leva sempre o número de memórias cruzadas; uma pesquisa com erro dá «não avaliável».
+- **Regras duras dos transcritos** (`references/camada-episodica.md`), verificadas contra o pacote 3.12.0: `mempalace sync --apply` apaga os drawers de transcritos arquivados; um transcrito com menos de 2 mensagens reconhecidas é gravado como JSON cru; «já foi minada?» decide-se pelo id da sessão; uma recuperação mina com `--wing` explícito, igual ao do hook.
+- **Wings do projecto:** a resolução junta a raiz git ao directório de lançamento da sessão. Só com a raiz git ficavam de fora os wings onde o hook grava as sessões quando o repo está numa subpasta.
+- **Relatório:** «Para corrigir» (P<n>, urgência, evidência, como, verificar, muta) substitui a lista de acções. Linha nova para memórias não contratadas (outros servidores de memória na sessão).
+- **Corrida sem humano:** read-only, `--apply` recusado, só corre o que uma política local do utilizador autorizar pelo nome, e nunca `sync --apply`, `repair` ou apagar.
+- **Regra de encaminhamento `v4`:** rota da auto-memory com precedência sobre o MemPalace; a frescura do grafo lê-se em «Built from commit» do `GRAPH_REPORT.md`.
+- **Corrigido:** `TOOL_BUDGET_WARN` 35 → 60 e contagem feita na sessão (o MemPalace 3.12.0 expõe 47 tools, o limiar antigo disparava sempre); as tags do changelog do MemPalace derivam-se da API (a lista fixa parava na v3.5.0); o «estado conhecido» passa a registo datado; uma pesquisa real entra na Etapa 1, porque o `repair-status` dá `OK` com a pesquisa partida.
+
 ## v1.2.0 — 2026-10-29
 
 **Promoção e auditoria da inbox.** Fecha o ciclo do prumo-guard: o segredo guardado na inbox passa ao caminho definitivo sem passar pelo chat.
