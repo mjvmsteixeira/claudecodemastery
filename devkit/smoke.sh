@@ -115,6 +115,23 @@ else
   fail "ux-audit: scripts/design-md-lint.sh ausente ou não executável"
 fi
 
+# 11. ux-audit: sondas de verificação activa (passo 3c) presentes e não vazias
+for pr in tap-targets focus-order orphan-inputs page-globals contrast; do
+  if [ -s "$plugin_root/skills/ux-audit/probes/$pr.js" ]; then
+    ok "ux-audit: sonda $pr"
+  else
+    fail "ux-audit: probes/$pr.js ausente ou vazia"
+  fi
+done
+
+# 12. code-quality: wrapper do legacy-scan (scope modern-web) presente e executável
+mws="$plugin_root/skills/code-quality/scripts/mwg-legacy-scan.sh"
+if [ -x "$mws" ]; then
+  ok "code-quality: mwg-legacy-scan.sh executável"
+else
+  fail "code-quality: scripts/mwg-legacy-scan.sh ausente ou não executável"
+fi
+
 echo
 echo "  passed=$PASSED  failed=$FAILED  warned=$WARNED"
 

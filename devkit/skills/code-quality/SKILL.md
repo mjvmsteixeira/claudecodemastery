@@ -14,7 +14,7 @@ Auditoria de qualidade de código linguagem-agnóstica. Read-only por defeito.
 
 ## Parâmetros (passados pelo command ou inferidos do pedido)
 
-- `scope` — um ou mais de `dead-code|architecture|complexity|test-coverage`. Default: todos.
+- `scope` — um ou mais de `dead-code|architecture|complexity|test-coverage|modern-web`. Default: todos os quatro primeiros; `modern-web` entra por defeito só se houver frontend (ver passo 1) e é opcional (soft).
 - `ci` — modo CI. Ver `${CLAUDE_PLUGIN_ROOT}/shared/ci-mode.md`. Default: off.
 - `export-report` — gravar relatório. Ver `${CLAUDE_PLUGIN_ROOT}/shared/report-format.md`.
 
@@ -23,6 +23,11 @@ Auditoria de qualidade de código linguagem-agnóstica. Read-only por defeito.
 ### 1. Detectar stack e estrutura
 
 Identificar linguagens, frameworks e padrão arquitectural. Mapear a estrutura de directórios.
+
+Detectar também se há frontend, para o scope `modern-web`: `react`/`*.tsx`, `vue`/`*.vue`,
+`angular.json`, `svelte`, `solid-js`, `astro.config.*`, `next.config.*`, `nuxt.config.*`, ou
+`*.html`/`*.css` fora de `node_modules`. Sem frontend (só backend, CLI, infra), o scope
+`modern-web` não se aplica: dizê-lo no relatório numa linha e não correr nada.
 
 ### 2. Carregar regras do projecto
 
@@ -38,13 +43,14 @@ existir, prosseguir com o baseline universal.
 | `architecture` | `references/architecture.md` | Arquitectura, padrões, cross-feature |
 | `complexity` | `references/complexity-metrics.md` | Complexidade ciclomática, tamanho, duplicação |
 | `test-coverage` | `references/test-coverage.md` | Framework de testes + cobertura |
+| `modern-web` (só com frontend) | `references/modern-web.md` | Padrões web legados (`legacy-scan` do Modern Web Guidance, read-only, soft) |
 
 Lançar um agente por scope activo, em paralelo.
 
 ### 4. Scoring
 
 Score por dimensão e total conforme `${CLAUDE_PLUGIN_ROOT}/shared/scoring.md`.
-As dimensões são os scopes avaliados. (Esta skill passa a emitir scoring X.X/10 —
+As dimensões são os scopes avaliados; `modern-web` é secção informativa: fica fora do total e como secção própria do relatório (regra em `scoring.md`; em `--ci`, ver `ci-mode.md`). (Esta skill passa a emitir scoring X.X/10 —
 o command original não o fazia.)
 
 ### 5. Relatório
@@ -52,7 +58,8 @@ o command original não o fazia.)
 - Modo interactivo: estrutura de `${CLAUDE_PLUGIN_ROOT}/shared/report-format.md`. Separar
   explicitamente "Corrigir agora" de "Tech debt aceitável".
 - Modo `ci`: comportamento de `${CLAUDE_PLUGIN_ROOT}/shared/ci-mode.md` — JSON sempre,
-  SARIF adicional (é audit de código), exit code por severidade, sem auto-fix.
+  SARIF adicional (é audit de código), exit code por severidade, sem auto-fix. A secção
+  `modern-web` segue a regra de secções informativas desse ficheiro.
 - Com `export-report`: gravar em `docs/code-quality/CODE-QUALITY_REPORT_<YYYY-MM-DD>.md`.
 
 ### 6. Correcções

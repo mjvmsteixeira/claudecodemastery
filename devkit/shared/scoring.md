@@ -22,6 +22,9 @@ Total = média aritmética dos scores das dimensões **avaliadas**, arredondada 
 Dimensões não aplicáveis ao projecto (ex: `ux` num projecto sem UI) são **omitidas** — não
 contam como 0.
 
+Secções informativas (ex: o `modern-web` do `code-quality`) vêm com severidade info/média, são
+reportadas **fora** do total e nunca o movem.
+
 ## Apresentação
 
 ```

@@ -9,7 +9,7 @@ Wrapper do skill `code-quality`. Parseia as flags e invoca a skill.
 
 ## Flags suportadas
 
-- `--scope=dead-code|architecture|complexity|test-coverage` — limitar a um ou mais domínios (CSV)
+- `--scope=dead-code|architecture|complexity|test-coverage|modern-web` — limitar a um ou mais domínios (CSV); `modern-web` só se aplica a projectos com frontend
 - `--ci` — modo CI (sem auto-fix, output JSON/SARIF, exit code por severidade)
 - `--export-report` — gravar relatório em `docs/code-quality/CODE-QUALITY_REPORT_<YYYY-MM-DD>.md`
 

@@ -37,7 +37,10 @@ Uma surface designed, renderizada e visível.
    Se houver DESIGN.md, ver `references/native-handoffs.md` (→ frontend-design, com DESIGN.md).
    Se ausente, usar o fallback de plano mínimo (`references/quality-floor.md`), rotulado.
 3. **Build** — escrever o HTML self-contained derivado do plano. Todo o valor traça ao plano;
-   nada de cores/tamanhos inventados aqui.
+   nada de cores/tamanhos inventados aqui. Com a skill externa `modern-web-guidance`
+   disponível, consultá-la antes de escrever o HTML, uma pesquisa por padrão de UI do plano, e
+   aplicar guias e fallbacks (só APIs e padrões de plataforma, nunca cores/tamanhos). Contrato
+   em `references/native-handoffs.md` (→ modern-web-guidance).
 4. **Render** — publicar via `Artifact` (página privada partilhável); reportar o URL.
    Contrato em `references/native-handoffs.md` (→ Artifact). Sem login claude.ai, cair para
    HTML local e dizê-lo.
@@ -94,6 +97,8 @@ Procedimento completo em `references/extract.md`.
 - `frontend-design`: soft — sem ela, plano mínimo rotulado.
 - `DESIGN.md` + lint (mockup mode): soft — sem DESIGN.md, comportamento inalterado; sem lint,
   tokens do YAML e contraste à mão, dito no relatório. Detalhe em `references/routing.md`.
+- `modern-web-guidance` (skill externa): soft no mockup mode — sem ela, o mockup segue como na
+  1.2.0 e diz "modern-web-guidance não disponível".
 - `chrome-live` (prumo-devkit): soft, só a fonte ao vivo do extract mode — sem ele, a fonte
   código continua.
 - `Artifact` (login claude.ai): soft no mockup mode — sem login, HTML local.

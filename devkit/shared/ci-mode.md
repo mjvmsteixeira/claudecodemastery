@@ -19,6 +19,9 @@ As `SKILL.md` referenciam este ficheiro — não redefinem o comportamento.
    | `1` | Há findings MEDIUM (e nenhum CRITICAL/HIGH) |
    | `2` | Há findings CRITICAL ou HIGH |
 
+Secções informativas (ver `shared/scoring.md`) aparecem no JSON sob a sua própria chave
+(ex: `modern-web`), com severidade info/média, e nunca alteram o exit code.
+
 ## Estrutura JSON
 
 ```json

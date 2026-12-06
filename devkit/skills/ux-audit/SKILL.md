@@ -97,6 +97,34 @@ dá evidência de contraste/overflow/estado vazio. Emular viewport para responsi
 verbo **active** (gateado) — só com autorização explícita; senão ficar pelo viewport actual.
 Marcar no relatório que o sinal veio de verificação ao vivo (e de que URL/tab).
 
+### 3c. Verificação activa (opt-in, via `chrome-live`)
+
+Só com o scope `a11y`, a skill `chrome-live` disponível **e** uma tab relevante aberta (como 3b).
+Corre cinco sondas de JS no DOM renderizado (áreas de toque, ordem de foco por Tab, campos sem
+nome acessível, globais da página, contraste). Usa os verbos **active** `eval`/`evalraw`, por isso
+nunca corre sem consentimento. Protocolo completo, comandos e leitura dos resultados em
+`references/a11y-activo.md` (carregar ao entrar neste passo).
+
+1. Resolver as sondas como o wrapper do passo 2; sem directório, o 3c fica indisponível e o relatório di-lo:
+
+```bash
+P="${CLAUDE_PLUGIN_ROOT:-}/skills/ux-audit/probes"
+[ -d "$P" ] || P="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/ux-audit/probes' -type d 2>/dev/null | sort -V | tail -1)"
+```
+
+2. Dizer ao utilizador que sondas correm (só lêem o DOM), em que tab/URL, e que a sonda de foco
+   move o foco com Tab (devolve-o ao `<body>` no fim). Pedir "sim" explícito.
+3. Em modo `prod`, lembrar que o guard exige `PRUMO_CHROME_LIVE_ACTIVE=1`; a skill diz-o ao
+   utilizador e nunca o exporta por ele.
+4. Com "sim": `bash "$GUARD" eval <t> "$(cat "$P/<sonda>.js")"` por sonda; o Tab usa `evalraw`
+   (ver a reference).
+5. Utilizador diz "não", modo `prod` sem `PRUMO_CHROME_LIVE_ACTIVE`, ou o guard bloqueia (incluindo
+   contexto de audit sem `PRUMO_AUDIT_APPLY=1`): reportar "verificação activa não corrida: <razão>"
+   e seguir só com estático e read-only.
+6. `eval` não entra em iframes cross-origin: o relatório diz que o conteúdo desses iframes não foi verificado.
+
+Findings levam a origem "verificação activa (chrome-live, <URL>)".
+
 ### 4. Scoring
 
 Score por dimensão e total conforme `${CLAUDE_PLUGIN_ROOT}/shared/scoring.md`.

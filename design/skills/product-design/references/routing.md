@@ -34,6 +34,14 @@ Se não estiver disponível no ambiente (não instalada), **não falhar**: avisa
 ("frontend-design não disponível — uso um plano de tokens mínimo, resultado menos
 distintivo") e seguir com o fallback da Task 3 (plano mínimo, claramente rotulado).
 
+### modern-web-guidance (skill externa) — soft, só no mockup mode
+
+Detectar se a skill `modern-web-guidance` está disponível (Skill tool). Se não estiver, **não
+falhar**: dizer "modern-web-guidance não disponível" na linha de dependências e seguir como na
+1.2.0. Instalação: `/plugin marketplace add GoogleChrome/modern-web-guidance` e
+`/plugin install modern-web-guidance@googlechrome`. Contrato em `native-handoffs.md`
+(→ modern-web-guidance).
+
 ### DESIGN.md do projecto — soft
 
 Só no mockup mode. Descobrir: `DESIGN.md` na raiz do projecto; senão

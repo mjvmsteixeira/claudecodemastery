@@ -2,6 +2,27 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.0 — 2026-12-06
+
+**Added:** `code-quality` ganha o scope opcional `modern-web`: corre o `legacy-scan` do Modern Web Guidance (`modern-web-guidance@1.0.3`, fixo) através de `skills/code-quality/scripts/mwg-legacy-scan.sh`, só em projectos com frontend.
+
+- Dependência soft: sem `npx`, rede ou saída JSON válida, o audit segue e o relatório diz "modern-web-guidance não disponível". Só `legacy-scan --json`, read-only; nunca o fluxo "Modernize".
+- Findings passam pela verificação `keepWhen`/`dropWhen`; o relatório conta os descartados e diz que o scan cobre ~20% do catálogo de guias.
+- Reference `references/modern-web.md`; `smoke.sh` verifica o wrapper. Decisão em `docs/decisions/2026-12-06-modern-web-guidance.md`.
+
+**Changed:** `shared/scoring.md` e `shared/ci-mode.md` passam a definir as secções informativas: fora do total, nunca movem o score nem o exit code (em `--ci`, chave própria no JSON, severidade info/média). A `SKILL.md` do `code-quality` referencia-os em vez de ter regra própria.
+
+**Changed:** os wrappers `mwg-legacy-scan.sh` e `design-md-lint.sh` correm o `npx` num directório temporário vazio e contra `registry.npmjs.org`, para que o `.npmrc` ou um bin local do projecto auditado não substituam a CLI fixada. No `ux-audit` 3c: o protocolo do Tab passa a um único ciclo bash que pára no primeiro bloqueio do guard, activa a emulação de foco e começa no início do documento; `focus-order` repõe o `tabindex` prévio do `<body>`; `tap-targets` compara medidas sem arredondar e devolve `type`, e um `fail` só é alta depois de afastadas as excepções do 2.5.8; "ciclo em" só é alta depois de confirmar que não é um diálogo que o Escape fecha.
+
+## v1.2.0 — 2026-12-06
+
+**Added:** `ux-audit` ganha o passo opt-in 3c "Verificação activa": cinco sondas de JS (`skills/ux-audit/probes/`: áreas de toque, ordem de foco por Tab, campos sem nome acessível, globais da página, contraste) corridas no DOM renderizado via `chrome-live`.
+
+- Só corre com o scope `a11y`, `chrome-live` disponível e "sim" explícito depois de ver que JS corre e em que tab. Usa `eval`/`evalraw` gateados; o guard não mudou. Em `prod` exige `PRUMO_CHROME_LIVE_ACTIVE=1`; bloqueio ou "não" → "verificação activa não corrida: <razão>".
+- Limiares: área de toque < 24 px = falha (2.5.8), < 44 = aviso; contraste 4.5:1 (3:1 texto grande). Contraste sobre gradiente/imagem devolve `indeterminado`, sem inventar ratio.
+- Máx. 50 items por sonda; o Tab pára ao fim de 40 passos ou ao repetir um elemento; iframes cross-origin ficam por verificar e o relatório di-lo.
+- Protocolo em `references/a11y-activo.md`; `references/wcag.md` ganha 2.5.8. `smoke.sh` verifica as 5 sondas. Decisão em `docs/decisions/2026-12-06-a11y-activo.md`.
+
 ## v1.1.0 — 2026-12-06
 
 **Added:** `ux-audit` lê o `DESIGN.md` do projecto (spec `google-labs-code/design.md`, `alpha`) e corre o lint `@google/design.md@0.4.0` através de `skills/ux-audit/scripts/design-md-lint.sh`. Dependência soft: sem `npx` ou rede o audit segue e o relatório diz que o lint não correu.

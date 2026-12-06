@@ -29,12 +29,21 @@ indisponivel() {
 
 command -v npx >/dev/null 2>&1 || indisponivel "npx não encontrado no PATH"
 
+if [ -d "$ficheiro" ]; then
+  ficheiro_abs="$(cd "$ficheiro" && pwd)"
+else
+  ficheiro_abs="$(cd "$(dirname "$ficheiro")" && pwd)/$(basename "$ficheiro")"
+fi
+
+# O npx corre num directório vazio e contra o registry público: o .npmrc ou um bin local
+# do projecto auditado não podem substituir a CLI fixada.
 err_file="$(mktemp)"
-trap 'rm -f "$err_file"' EXIT
+vazio="$(mktemp -d)"
+trap 'rm -f "$err_file"; rm -rf "$vazio"' EXIT
 
 # Timeout e retries limitados: com o registry inacessível o npm tentaria durante
 # minutos; aqui falha depressa e cai em "indisponível" (exit 3).
-saida="$(npm_config_fetch_timeout=15000 npm_config_fetch_retries=0 npx -y "$DESIGN_MD_CLI" lint --format json "$ficheiro" 2>"$err_file")"
+saida="$(cd "$vazio" && npm_config_registry=https://registry.npmjs.org/ npm_config_fetch_timeout=15000 npm_config_fetch_retries=0 npx -y "$DESIGN_MD_CLI" lint --format json "$ficheiro_abs" 2>"$err_file")"
 
 # "Correu" significa que o stdout da CLI tem .summary; o exit code sozinho não
 # distingue erros do lint de falhas do npx (ex.: sem rede).
