@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.1 — 2026-12-06
+
+**`memory-doctor`: dois erros na camada estrutural**, encontrados ao aplicar a remediação numa corrida real.
+
+- **Ordem do comando:** `graphify extract --code-only .` falha com «must specify a path to scan». Passa a `graphify extract . --code-only` nos dois sítios onde aparecia.
+- **O `--code-only` não limpa um grafo com documentação:** o `extract` junta ao grafo existente. A auditoria da camada ganha um check que conta os nós por tipo e a remediação que funciona (guardar o grafo, apagá-lo, extrair, `cluster-only --no-label`). A chave `code_only` do build state não serve de verificação.
+
 ## v1.3.0 — 2026-12-06
 
 **`memory-doctor`: quarta camada, colisão C8 e regras duras dos transcritos.** Vem de duas corridas reais em que a skill saiu verde sem ter olhado para o que falhou.
