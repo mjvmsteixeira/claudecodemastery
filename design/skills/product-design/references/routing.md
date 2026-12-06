@@ -45,10 +45,15 @@ Wrapper não encontrado, ou qualquer exit diferente de 0/1/2, conta como exit 3.
 - exit 0: tokens (front matter YAML) e findings disponíveis; seguir.
 - exit 1 (`summary.errors > 0`, ex.: `broken-ref`): **não construir sobre tokens partidos**.
   Reportar os erros e perguntar: seguir com o plano da `frontend-design` (ignorando o
-  DESIGN.md) ou corrigir primeiro? Esperar resposta.
+  DESIGN.md) ou corrigir primeiro? Esperar resposta. Se a escolha for seguir com a
+  `frontend-design`, o fluxo é o da 1.0.0: sem restrições fixas, o ponto 4 do quality floor
+  traça ao plano da `frontend-design` e o ponto 5 é manual; o ramo "com DESIGN.md" de
+  `native-handoffs.md` fica desligado. O relatório diz que o DESIGN.md foi ignorado por erros
+  no lint.
 - exit 3: seguir com os tokens do YAML, sem lint; dizer "lint do DESIGN.md não correu: <razão>",
   nunca "DESIGN.md sem problemas".
-- exit 2 (ficheiro ilegível): sem tokens nem lint; seguir como sem DESIGN.md e dizê-lo.
+- exit 2 (ficheiro inexistente ou ilegível): sem lint e sem ler tokens à mão; seguir como sem
+  DESIGN.md e dizê-lo no relatório.
 - Sem DESIGN.md: comportamento inalterado.
 
 A linha de dependências do arranque inclui

@@ -21,7 +21,8 @@ design-sync/DesignSync (system mode) está no fim, adicionada na Fase 3.
 - A auto-crítica anti-default: a `frontend-design` verifica se o plano cai num dos 3 looks
   AI-default e revê. Não avançar para o build sem essa passagem.
 
-**Com DESIGN.md (mockup mode, lint sem erros):**
+**Com DESIGN.md (mockup mode, lint sem erros; se o utilizador escolheu ignorá-lo após erros no
+lint, este ramo fica desligado e vale o fluxo da 1.0.0):**
 - Passar os tokens do DESIGN.md (`colors`, `typography`, `rounded`, `spacing`, `components`) como
   **restrições fixas**, e o `## Overview` e `## Do's and Don'ts` como contexto.
 - Exigir de volta só: layout concept, signature e auto-crítica anti-default. Não pedir paleta
