@@ -41,13 +41,19 @@ relatório qual foi usado. Se existir, correr o lint (read-only — o `ux-audit`
 corrige o `DESIGN.md`):
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/ux-audit/scripts/design-md-lint.sh" <DESIGN.md>
+W="${CLAUDE_PLUGIN_ROOT:-}/skills/ux-audit/scripts/design-md-lint.sh"
+[ -f "$W" ] || W="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/ux-audit/scripts/design-md-lint.sh' 2>/dev/null | sort -V | tail -1)"
+[ -n "$W" ] && bash "$W" <DESIGN.md>
 ```
+
+Wrapper não encontrado, ou qualquer exit diferente de 0/1/2, conta como exit 3.
 
 - exit 0 ou 1: tokens (front matter YAML) e findings do lint disponíveis. Os `warning` de
   `section-order`/`unknown-key` não bloqueiam; os tokens continuam a ser usados.
-- exit 2 ou 3: seguir sem lint e dizê-lo no relatório ("lint do DESIGN.md não correu: <razão>"),
-  nunca "DESIGN.md sem problemas".
+- exit 3: seguir sem lint e dizê-lo no relatório ("lint do DESIGN.md não correu: <razão>"),
+  nunca "DESIGN.md sem problemas". Os tokens lidos directamente do YAML do DESIGN.md continuam
+  a alimentar o agente `design-system`.
+- exit 2 (ficheiro ilegível): sem tokens nem lint; dizê-lo no relatório.
 - O lint só verifica contraste nos pares `backgroundColor`/`textColor` de `components`. Sem
   `components`, o relatório não diz "contraste OK": diz que o lint não cobriu contraste e o
   agente `a11y` verifica no código.
