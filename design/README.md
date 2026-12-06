@@ -13,7 +13,7 @@ Plugin Claude Code · orquestrador de design do ecossistema prumo · v1.1.0
 |---|---|---|
 | skill `frontend-design` | direção estética (tokens, signature, anti-default) | ambos os modos (soft — degrada) |
 | tool `Artifact` + skill `artifact-design` | render de mockup visível/partilhável | mockup mode (soft — fallback HTML local) |
-| skill `design-sync` + tool `DesignSync` | design system num Claude Design project | system mode (**hard** — login claude.ai) |
+| skill `design-sync` + tool `DesignSync` | design system num Claude Design project | system mode (soft — sem login, `DESIGN.md` local) |
 | `DESIGN.md` do projecto + lint | tokens fixos para o mockup | mockup mode (soft — sem ele, comportamento 1.0.0) |
 
 ---
@@ -26,17 +26,20 @@ quality floor e degradação de dependências; **não** owns paletas, grids nem 
 
 | Componente | Tipo | Domínio |
 |---|---|---|
-| **product-design** | skill + command `/product-design` | Conduz o design de produto em 2 modos. **mockup**: uma surface designed renderizada via Artifact (fallback HTML local). **system**: tokens + biblioteca de componentes num Claude Design project via design-sync. Invocação **explícita por nome**. |
+| **product-design** | skill + command `/product-design` | Conduz o design de produto em 3 modos. **mockup**: uma surface designed renderizada via Artifact (fallback HTML local). **system**: tokens + biblioteca de componentes num Claude Design project via design-sync (sem login, `DESIGN.md` local). **extract**: `DESIGN.md` conforme a spec a partir de código ou de uma página aberta. Invocação **explícita por nome**. |
 
 ---
 
-## Dois modos
+## Três modos
 
 - **mockup** — `/product-design mockup <brief>` → gate → frontend-design → build → Artifact →
   quality floor. Uma surface, um artefacto visível.
 - **system** — `/product-design system <brief>` → gate → frontend-design → Claude Design
   project → design-sync (foundation cards → componentes) → validação. Um design system
-  reutilizável. Requer login claude.ai/design.
+  reutilizável. Sem login claude.ai/design, entrega um `DESIGN.md` local rotulado e indica
+  `/design-login` para a biblioteca de componentes.
+- **extract** — `/product-design extract <caminho|URL>` → fonte (código ou chrome-live) →
+  recolha → `DESIGN.md` → lint → destino sem sobrescrever. Só valores observados.
 
 Sem sub-comando, o skill infere do brief; se ambíguo, pergunta antes de arrancar.
 

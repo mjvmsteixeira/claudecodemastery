@@ -87,13 +87,13 @@ O render de mockup usa a tool `Artifact`. Se a publicação falhar por falta de 
 claude.ai, cair para ficheiro HTML local (`${WORKSPACE:-$PWD}/<nome>.html`) e dizê-lo
 explicitamente ("sem login claude.ai — gravei HTML local, sem página partilhável").
 
-### design-sync / DesignSync (login + design scopes) — hard no system mode
+### design-sync / DesignSync (login + design scopes) — soft no system mode
 
-Só relevante no system mode (Fase 3). Sem autorização claude.ai/design, o system mode fica
-indisponível — parar com instrução `/design-login`. Documentado na Fase 3.
+Só relevante no system mode. Sem autorização claude.ai/design, o system mode entrega um
+`DESIGN.md` local (passos 1–2 + "Saída local" no `SKILL.md`), rotulado "sem Claude Design
+project — DESIGN.md local", e indica `/design-login` para a biblioteca de componentes.
 
 ## Princípio
 
-Nunca falhar duro no mockup mode: há sempre um caminho para entregar algo (Artifact ou
-ficheiro local). Falhar cedo e claro só no system mode quando a autorização claude.ai/design
-falta.
+Nunca falhar duro: há sempre um caminho para entregar algo (Artifact, ficheiro HTML local ou
+`DESIGN.md` local).

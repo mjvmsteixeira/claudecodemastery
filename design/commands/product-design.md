@@ -28,7 +28,7 @@ workflow (routing → pipeline do modo → quality floor).
 
 - **mockup**: gate → frontend-design → build → Artifact (fallback HTML local) → quality floor.
 - **extract**: fonte (código ou chrome-live) → recolha → DESIGN.md → lint → destino sem sobrescrever.
-- **system**: gate → frontend-design → Claude Design project → design-sync → validação.
+- **system**: gate → frontend-design → Claude Design project → design-sync → validação (sem autorização DesignSync: `DESIGN.md` local + `/design-login`).
 
 Detalhe de cada handoff em `${CLAUDE_PLUGIN_ROOT}/skills/product-design/references/native-handoffs.md`.
 

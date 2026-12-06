@@ -1,6 +1,6 @@
 ---
 name: product-design
-description: "Use this skill ONLY when the user explicitly invokes it by name — 'use product-design', 'invoke product-design', '/product-design', or names the skill directly. A thin conductor that orchestrates Claude's native design stack instead of reinventing design rules: it routes between a mockup mode (one designed surface, rendered to a visible Artifact) and a system mode (a product design system materialized into a Claude Design project via design-sync). It hands aesthetic direction to the native frontend-design skill, renders visual mockups with the Artifact tool, and builds the component library with the design-sync skill and DesignSync tool. It owns routing, gating, sequencing, a verifiable quality floor, and dependency degradation — never palettes, grids, or surface CSS. Do NOT auto-trigger on generic 'make me a webpage' requests — only on explicit invocation."
+description: "Use this skill ONLY when the user explicitly invokes it by name — 'use product-design', 'invoke product-design', '/product-design', or names the skill directly. A thin conductor that orchestrates Claude's native design stack instead of reinventing design rules: it routes between a mockup mode (one designed surface, rendered to a visible Artifact), a system mode (a product design system materialized into a Claude Design project via design-sync, or a local DESIGN.md without login) and an extract mode (a spec-conforming DESIGN.md from code or an open page). It hands aesthetic direction to the native frontend-design skill, renders visual mockups with the Artifact tool, and builds the component library with the design-sync skill and DesignSync tool. It owns routing, gating, sequencing, a verifiable quality floor, and dependency degradation — never palettes, grids, or surface CSS. Do NOT auto-trigger on generic 'make me a webpage' requests — only on explicit invocation."
 ---
 
 # product-design
@@ -47,21 +47,34 @@ Uma surface designed, renderizada e visível.
 ## System mode — pipeline
 
 Um design system do produto: tokens + biblioteca de componentes, num Claude Design project.
-**Dependência hard**: login claude.ai + design scopes. Sem eles, este modo está indisponível
-→ instruir `/design-login` e parar (não há fallback local; é claude.ai/design).
+Com login claude.ai + design scopes: pipeline completo abaixo. **Sem autorização
+`DesignSync`**: saída local (passos 1–2 e depois "Saída local"), sem falhar.
 
 1. **Gate & brief** — produto, âmbito, que surfaces/componentes importam.
 2. **frontend-design** — invocar a skill nativa uma vez para a linguagem do produto: tokens
    (Type/Colors/Spacing) + signature. Contrato em `references/native-handoffs.md`.
 3. **Resolver o Claude Design project** — `DesignSync list_projects` → escolher ou
    `create_project`; confirmar `type: PROJECT_TYPE_DESIGN_SYSTEM` com `get_project`. Sem
-   autorização → `/design-login` e parar.
+   autorização → saída local (abaixo).
 4. **Materializar** — delegar ao `design-sync`: foundation cards (tokens) primeiro, depois
    componentes um de cada vez, cada preview com marcador `@dsCard`. Aplicar o quality floor
    (`references/quality-floor.md`) por componente. Respeitar a ordem list/read →
    finalize_plan → write/delete.
 5. **Validar** — gate `.render-check.json` (total/bad/thin/variants-identical); reportar o
    delta.
+
+### Saída local (sem autorização DesignSync)
+
+Depois dos passos 1–2 (brief + `frontend-design`), em vez dos passos 3–5:
+
+- Escrever o plano de tokens como `DESIGN.md` conforme a spec (ordem de secções, YAML com
+  `version: alpha`, regras de `omitted`, de destino e de lint de `references/extract.md`
+  passos 4–6; a regra "só valores observados" não se aplica: cada token traça ao plano da
+  `frontend-design`). Nunca sobrescrever um `DESIGN.md` existente (`DESIGN.extracted.md` + diff).
+- Componentes: só em `## Components` e `components:` com referências a tokens; sem HTML de
+  componentes nesta fase.
+- Reportar: "sem Claude Design project — DESIGN.md local; `/design-login` para a biblioteca de
+  componentes", mais o resultado do lint.
 
 ## Extract mode — pipeline
 
@@ -83,10 +96,10 @@ Procedimento completo em `references/extract.md`.
 - `chrome-live` (prumo-devkit): soft, só a fonte ao vivo do extract mode — sem ele, a fonte
   código continua.
 - `Artifact` (login claude.ai): soft no mockup mode — sem login, HTML local.
-- `design-sync`/`DesignSync` (login + design scopes): hard no system mode — sem autorização,
-  modo indisponível (`/design-login`). Detalhe na Fase 3.
+- `design-sync`/`DesignSync` (login + design scopes): soft no system mode — sem autorização,
+  `DESIGN.md` local rotulado e `/design-login` para a biblioteca de componentes.
 
-Nunca falhar duro no mockup mode nem no extract mode.
+Nunca falhar duro.
 
 ## O que este skill NÃO faz
 
