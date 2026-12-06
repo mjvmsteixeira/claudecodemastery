@@ -1,8 +1,15 @@
 // Sonda de foco por teclado (um passo por avaliação). Efeito lateral único: o foco que o Tab move.
 //
 // PROTOCOLO (o teste scripts/tests/a11y-probes.test.mjs é a especificação):
-//  1. Com o foco no <body> (página recém-carregada), definir o limite de passos:
-//       globalThis.__prumoTabSteps = 40      // opcional; por omissão 40; máx. 50
+//  0. Activar a emulação de foco (sem ela, numa janela headed sem foco, :focus/:focus-visible
+//     podem não aplicar e visibleFocus sai false em tudo):
+//       CDP Emulation.setFocusEmulationEnabled {"enabled":true}
+//  1. Pôr o foco no início do documento (a tab pode já ter sido usada), limpar estado antigo e
+//     definir o limite de passos (por omissão 40; máx. 50), numa só avaliação:
+//       (() => { const b = document.body, t = b.getAttribute('tabindex'); b.setAttribute('tabindex', '-1'); b.focus();
+//         if (t === null) b.removeAttribute('tabindex'); else b.setAttribute('tabindex', t);
+//         delete globalThis.__prumoFocusLog; delete globalThis.__prumoFocusEls; globalThis.__prumoTabSteps = 40;
+//         return document.activeElement === b; })()
 //  2. Repetir até a resposta trazer `done: true`:
 //       a) CDP Input.dispatchKeyEvent {"type":"keyDown","key":"Tab","code":"Tab","windowsVirtualKeyCode":9}
 //       b) CDP Input.dispatchKeyEvent {"type":"keyUp", "key":"Tab","code":"Tab","windowsVirtualKeyCode":9}
@@ -14,7 +21,9 @@
 //     de <selector> (iframe/shadow DOM): ordem interna não verificada", sem alegar armadilha)
 //     ou se chega ao limite (nota "limite de N passos"). Ao terminar, a sonda foca o <body> (tabindex=-1 temporário,
 //     para que o Tab seguinte recomece no início do documento), apaga o estado (__prumoFocusLog/__prumoFocusEls/__prumoTabSteps) e a corrida
-//     seguinte recomeça do zero. Antes do fim, `done: false` e `items` parciais.
+//     seguinte recomeça do zero. Antes do fim, `done: false` e `items` parciais. O tabindex que o
+//     <body> tivesse antes é reposto.
+//  4. No fim (ou se a corrida parar a meio): CDP Emulation.setFocusEmulationEnabled {"enabled":false}
 //  visibleFocus é heurístico: outline visível, box-shadow ou :focus-visible com sombra/contorno.
 (() => {
   const sel = (el) => {
@@ -54,9 +63,12 @@
   const items = log.slice();
   if (done) {
     // blur() não repõe o ponto de partida da navegação por teclado: focar o body (tabindex temporário) repõe.
-    document.body.setAttribute('tabindex', '-1');
-    document.body.focus();
-    document.body.removeAttribute('tabindex');
+    const b = document.body;
+    const anterior = b.getAttribute('tabindex');
+    b.setAttribute('tabindex', '-1');
+    b.focus();
+    if (anterior === null) b.removeAttribute('tabindex');
+    else b.setAttribute('tabindex', anterior);
     delete g.__prumoFocusLog; delete g.__prumoFocusEls; delete g.__prumoTabSteps;
   }
   return { probe: 'focus-order', items, truncated: false, done, ...(notes.length ? { notes } : {}) };

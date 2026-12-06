@@ -1,7 +1,10 @@
 // Sonda read-only: áreas de toque dos elementos interactivos visíveis.
 // WCAG 2.2: < 24x24 px CSS = "fail" (2.5.8 AA); < 44x44 = "warn" (2.5.5 AAA).
 // Ordem: todos os "fail", depois todos os "warn" (ordem do documento em cada grupo); máx. 50 items.
-// Ligações inline no meio de texto ficam de fora (excepção do 2.5.8).
+// Ligações inline no meio de texto ficam de fora (excepção do 2.5.8). As outras excepções do 2.5.8
+// (espaçamento, controlo nativo do user agent, input alargado por <label>, controlo equivalente)
+// ficam para o agente confirmar: `type` (tipo do input, ou a tag) ajuda a reconhecê-las.
+// A comparação usa as medidas reais; o arredondamento a 0,1 px é só para mostrar.
 (() => {
   const MAX = 50;
   const sel = (el) => {
@@ -24,10 +27,14 @@
     if (el.tagName === 'A' && cs.display === 'inline') continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
-    const w = Math.round(r.width * 10) / 10;
-    const h = Math.round(r.height * 10) / 10;
-    if (w < 24 || h < 24) fail.push({ selector: sel(el), width: w, height: h, level: 'fail' });
-    else if (w < 44 || h < 44) warn.push({ selector: sel(el), width: w, height: h, level: 'warn' });
+    const item = () => ({
+      selector: sel(el),
+      type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(),
+      width: Math.round(r.width * 10) / 10,
+      height: Math.round(r.height * 10) / 10,
+    });
+    if (r.width < 24 || r.height < 24) fail.push({ ...item(), level: 'fail' });
+    else if (r.width < 44 || r.height < 44) warn.push({ ...item(), level: 'warn' });
   }
   const todos = fail.concat(warn);
   return { probe: 'tap-targets', items: todos.slice(0, MAX), truncated: todos.length > MAX };

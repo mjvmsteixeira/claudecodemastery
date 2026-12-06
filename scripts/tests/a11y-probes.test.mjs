@@ -77,7 +77,6 @@ async function abre(ficheiro) {
   const url = pathToFileURL(join(FIX, ficheiro)).href;
   const { targetId } = await cdp.send('Target.createTarget', { url });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId);
   for (let i = 0; i < 100; i++) {
     const r = await avalia(sessionId, 'location.href + "|" + document.readyState');
     if (r === `${url}|complete`) return sessionId;
@@ -93,18 +92,27 @@ async function avalia(sessionId, expression) {
 const sonda = (nome) => readFileSync(join(SONDAS, `${nome}.js`), 'utf8');
 const corre = (s, nome) => avalia(s, sonda(nome));
 
-// Protocolo do Tab: ver o cabeçalho de focus-order.js.
+// Protocolo do Tab: ver o cabeçalho de focus-order.js (e a11y-activo.md, que usa a mesma expressão de arranque).
+const inicio = (passos) => "(() => { const b = document.body, t = b.getAttribute('tabindex'); b.setAttribute('tabindex', '-1'); b.focus(); "
+  + "if (t === null) b.removeAttribute('tabindex'); else b.setAttribute('tabindex', t); "
+  + `delete globalThis.__prumoFocusLog; delete globalThis.__prumoFocusEls; globalThis.__prumoTabSteps = ${passos}; `
+  + 'return document.activeElement === b; })()';
 async function percorreTab(s, passos) {
-  await avalia(s, `globalThis.__prumoTabSteps = ${passos}`);
-  let r;
-  for (let i = 0; i < passos + 5; i++) {
-    for (const type of ['keyDown', 'keyUp']) {
-      await cdp.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }, s);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, s);
+  try {
+    if ((await avalia(s, inicio(passos))) !== true) throw new Error('arranque: foco não ficou no body');
+    let r;
+    for (let i = 0; i < passos + 5; i++) {
+      for (const type of ['keyDown', 'keyUp']) {
+        await cdp.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }, s);
+      }
+      r = await corre(s, 'focus-order');
+      if (r.done) return r;
     }
-    r = await corre(s, 'focus-order');
-    if (r.done) return r;
+    throw new Error('focus-order nunca devolveu done:true');
+  } finally {
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false }, s);
   }
-  throw new Error('focus-order nunca devolveu done:true');
 }
 
 async function main() {
@@ -119,7 +127,7 @@ async function main() {
   verifica('tap-targets: truncated', tap.truncated === true);
   verifica('tap-targets: 50 items', tap.items.length === 50, tap.items.length);
   verifica('tap-targets: forma dos items',
-    tap.items.every((i) => i.selector && typeof i.width === 'number' && typeof i.height === 'number' && ['fail', 'warn'].includes(i.level)));
+    tap.items.every((i) => i.selector && typeof i.type === 'string' && typeof i.width === 'number' && typeof i.height === 'number' && ['fail', 'warn'].includes(i.level)));
   verifica('tap-targets: fail antes de warn (ordenação)', !tap.items.some((i, k) => i.level === 'fail' && k > 0 && tap.items[k - 1].level === 'warn'));
   verifica('tap-targets: 16x16 é fail', tap.items.some((i) => i.width === 16 && i.height === 16 && i.level === 'fail'));
 
@@ -156,6 +164,14 @@ async function main() {
     f3b.items.length === 3 && f3b.items[0].selector === f3.items[0].selector, [f3.items[0], f3b.items[0]]);
   verifica('focus-order: estado limpo (nova corrida recomeça)',
     (await avalia(s, 'globalThis.__prumoFocusLog === undefined')) === true);
+  verifica('focus-order: body sem tabindex depois da corrida',
+    (await avalia(s, "document.body.hasAttribute('tabindex')")) === false);
+
+  // Tab já usada: o foco está a meio da página; o arranque devolve-o ao início do documento.
+  await avalia(s, '[...document.querySelectorAll("button, a[href], input")].at(-1).focus()');
+  const fMeio = await percorreTab(s, 3);
+  verifica('focus-order: arranque com foco a meio recomeça no início do documento',
+    fMeio.items[0]?.selector === f3.items[0].selector, [f3.items[0], fMeio.items[0]]);
 
   const f40 = await percorreTab(s, 40);
   verifica('focus-order limite N=40: 40 steps', f40.items.length === 40 && f40.items[39].step === 40, f40.items.length);
@@ -169,10 +185,21 @@ async function main() {
   verifica('tap-targets alvos: fail (16x16) antes de warn (30x30), 48x48 ausente, sem truncagem',
     t2.truncated === false && t2.items.length === 2 && t2.items[0].level === 'fail' && t2.items[0].width === 16
       && t2.items[1].level === 'warn' && t2.items[1].width === 30, t2.items);
+  verifica('tap-targets alvos: type do item é a tag (button)', t2.items.every((i) => i.type === 'button'), t2.items);
+  await avalia(s, "(() => { const b = document.createElement('button'); b.id = 'quase'; "
+    + "b.style.cssText = 'width:23.96px;height:30px;padding:0;border:0'; document.body.append(b); })()");
+  const t3 = await corre(s, 'tap-targets');
+  const quase = t3.items.find((i) => i.selector === 'button#quase');
+  verifica('tap-targets: 23.96 px é fail (compara sem arredondar)', quase?.level === 'fail', quase);
+  await avalia(s, "document.getElementById('quase').remove()");
   const fc = await percorreTab(s, 40);
   verifica('focus-order alvos: sai da página (nota "foco saiu da página"), 3 steps, foco no body',
     fc.done === true && fc.items.length === 3 && (fc.notes || []).some((n) => /saiu da página/.test(n))
       && (await avalia(s, 'document.activeElement === document.body')) === true, fc);
+  await avalia(s, "document.body.setAttribute('tabindex', '0')");
+  const fTi = await percorreTab(s, 40);
+  verifica('focus-order: tabindex="0" prévio do body é reposto',
+    fTi.done === true && (await avalia(s, "document.body.getAttribute('tabindex')")) === '0', fTi);
 
   // --- armadilha.html: o Tab fica preso entre dois botões ---
   s = await abre('armadilha.html');
