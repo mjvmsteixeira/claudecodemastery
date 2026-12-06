@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { register } from '../hooks/register.tsx'
+import { register } from '../hooks/register'
 
 // Lista justificada de classic.* que o mod pode registar. No tier user (cache do marketplace) o
 // guard integrado passa estes eventos adiante sem chamar o mod: um handler aqui é código morto

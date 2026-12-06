@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { parseModeArg, parseOnOff } from '../hooks/commands.ts'
+import { parseModeArg, parseOnOff } from '../hooks/commands'
 import type { On } from 'claude-code'
-import { cmd, stubStart } from './start-stubs.ts'
+import { cmd, stubStart } from './start-stubs'
 
 function env(on: On, vars: Record<string, string> = { HOME: '/h' }) {
   mock.env(on, vars)

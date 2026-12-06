@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { stubStart } from './start-stubs.ts'
+import { stubStart } from './start-stubs'
 
 const TOKEN = 'hvs.' + 'A'.repeat(24)
 

@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { prumoHome } from './config.ts'
+import { prumoHome } from './config'
 
 export type PrumoMode = 'prod' | 'dev' | 'lab'
 

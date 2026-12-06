@@ -1,14 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { PrumoGuardBrake } from '../types'
 import type { EngineInterface, On } from 'claude-code'
-import { HUMAN_ONLY } from './commands.ts'
-import { loadConfig } from './config.ts'
-import type { HookInput, HookNext, HookResult } from './hook-types.ts'
-import { BRAKE_DEFAULT, LOOP_DEFAULT, USAGE_DEFAULT } from './refs.ts'
-import { emptyRepeat, trackCall, trackEdit, trackTest } from './repeat.ts'
-import { parseRalphSession, parseRalphState } from './loop-state.ts'
-import { refreshStatus } from './status.ts'
-import { failureSignature, isTestCommand, parseTestSummary, shortHash } from './test-summary.ts'
+import { HUMAN_ONLY } from './commands'
+import { loadConfig } from './config'
+import type { HookInput, HookNext, HookResult } from './hook-types'
+import { BRAKE_DEFAULT, LOOP_DEFAULT, USAGE_DEFAULT } from './refs'
+import { emptyRepeat, trackCall, trackEdit, trackTest } from './repeat'
+import { parseRalphSession, parseRalphState } from './loop-state'
+import { refreshStatus } from './status'
+import { failureSignature, isTestCommand, parseTestSummary, shortHash } from './test-summary'
 
 const brakeRef = atom({ plugin: 'prumo-guard', key: 'brake' } as const, BRAKE_DEFAULT)
 const repeatRef = atom({ plugin: 'prumo-guard', key: 'repeat' } as const, emptyRepeat())

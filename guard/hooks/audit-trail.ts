@@ -1,9 +1,9 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import { cefLine, verdictOf } from './cef.ts'
-import { loadConfig, prumoHome } from './config.ts'
-import type { HookInput, HookNext, HookResult } from './hook-types.ts'
-import { LOOP_DEFAULT } from './refs.ts'
+import { cefLine, verdictOf } from './cef'
+import { loadConfig, prumoHome } from './config'
+import type { HookInput, HookNext, HookResult } from './hook-types'
+import { LOOP_DEFAULT } from './refs'
 
 const loopRef = atom({ plugin: 'prumo-guard', key: 'loop' } as const, LOOP_DEFAULT)
 

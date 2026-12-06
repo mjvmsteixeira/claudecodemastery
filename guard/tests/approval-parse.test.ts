@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { approvalIdOf, parseGateDenial, quoteCommand } from '../hooks/approval-parse.ts'
+import { approvalIdOf, parseGateDenial, quoteCommand } from '../hooks/approval-parse'
 
 const ID = 'a'.repeat(64)
 

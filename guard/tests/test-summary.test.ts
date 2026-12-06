@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { failureSignature, isTestCommand, parseTestSummary, shortHash } from '../hooks/test-summary.ts'
+import { failureSignature, isTestCommand, parseTestSummary, shortHash } from '../hooks/test-summary'
 
 test('reconhece comandos de teste', () => {
   for (const c of ['bundle exec rspec', 'bin/rails test', 'pytest -q', 'npx vitest run', 'npm test', 'go test ./...', 'cargo test', 'yarn jest']) {

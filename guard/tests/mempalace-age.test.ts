@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { ageNote, MEMPALACE_SEARCH } from '../hooks/mempalace-age.ts'
+import { ageNote, MEMPALACE_SEARCH } from '../hooks/mempalace-age'
 
 const NOW = Date.parse('2026-10-14T12:00:00Z')
 

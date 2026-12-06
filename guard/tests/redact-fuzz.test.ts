@@ -1,7 +1,7 @@
 import { test, expect } from 'claude-code/testing'
-import { redactText, collectSecrets, rememberRef, forgetRefs } from '../hooks/redact-patterns.ts'
-import * as Fase1 from './fixtures/redact-patterns-fase1.ts'
-import { positives, leaks, SECRETS_ONLY } from './coverage-cases.ts'
+import { redactText, collectSecrets, rememberRef, forgetRefs } from '../hooks/redact-patterns'
+import * as Fase1 from './fixtures/redact-patterns-fase1'
+import { positives, leaks, SECRETS_ONLY } from './coverage-cases'
 
 // Fuzzing com semente fixa (mulberry32): o mesmo corpus em todas as corridas.
 function rng(seed: number): () => number {

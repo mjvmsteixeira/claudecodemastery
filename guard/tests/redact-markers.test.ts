@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { collectSecrets, forgetRefs, redactText, rememberRef } from '../hooks/redact-patterns.ts'
-import { leaks, SECRETS_ONLY, V } from './coverage-cases.ts'
+import { collectSecrets, forgetRefs, redactText, rememberRef } from '../hooks/redact-patterns'
+import { leaks, SECRETS_ONLY, V } from './coverage-cases'
 
 // Marcadores montados por concatenação: nenhum literal no ficheiro.
 const OPEN = '[' + 'prumo:'
@@ -124,7 +124,7 @@ test('marcador emitido nesta chamada colado ao valor: o prefixo é redigido e o 
 
 // Ronda 1 (ruling): pontuação de fecho não entra no valor gravado
 test('pontuação de fecho: [password=V], (password=V) e "password=V." recolhem exactamente V', () => {
-  for (const [t, tail] of [['[' + KW + '=' + V + ']', ']'], ['(' + KW + '=' + V + ')', ')'], ['use ' + KW + '=' + V + '.', '.'], ['use ' + KW + '=' + V + '. e mais', '. e mais']]) {
+  for (const [t, tail] of [['[' + KW + '=' + V + ']', ']'], ['(' + KW + '=' + V + ')', ')'], ['use ' + KW + '=' + V + '.', '.'], ['use ' + KW + '=' + V + '. e mais', '. e mais']] as [string, string][]) {
     expect(collectSecrets(t, SECRETS_ONLY).map(f => f.value)).toEqual([V])
     expect(redactText(t, SECRETS_ONLY).text.endsWith(M('SEGREDO') + tail)).toBe(true)
   }

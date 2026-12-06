@@ -1,11 +1,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 import type { PrumoGuardRule } from '../types'
-import { approvalIdOf, displayCommand, parseGateDenial, sha256Hex } from './approval-parse.ts'
-import { prumoHome } from './config.ts'
-import { latestPluginDir } from './plugin-paths.ts'
-import { RULES_DEFAULT, RULES_PROJECT_DEFAULT } from './refs.ts'
-import { refreshStatus } from './status.ts'
+import { approvalIdOf, displayCommand, parseGateDenial, sha256Hex } from './approval-parse'
+import { prumoHome } from './config'
+import { latestPluginDir } from './plugin-paths'
+import { RULES_DEFAULT, RULES_PROJECT_DEFAULT } from './refs'
+import { refreshStatus } from './status'
 
 // O ficheiro do projeto é uma lista de propostas: só vale o que a pessoa ativou nesta sessão
 // (rulesActive), uma cópia tirada no momento da ativação. O agente não escreve átomos.

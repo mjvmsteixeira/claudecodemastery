@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
-import { loadConfig, prumoHome, readJsonFile, type GuardConfig } from './config.ts'
-import { captureAndRedact, resetCapture } from './capture.ts'
-import { compileExtra, countPlaceholders, redactText, type ExtraPattern } from './redact-patterns.ts'
+import { loadConfig, prumoHome, readJsonFile, type GuardConfig } from './config'
+import { captureAndRedact, resetCapture } from './capture'
+import { compileExtra, countPlaceholders, redactText, type ExtraPattern } from './redact-patterns'
 
 export const redactOn = atom({ plugin: 'prumo-guard', key: 'redactOn' } as const, true)
 export const redactHits = atom({ plugin: 'prumo-guard', key: 'redactHits' } as const, 0)

@@ -1,15 +1,15 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { BRAKE_DENY_PREFIX, recordRalph } from '../hooks/brake.ts'
-import { BRAKE_DEFAULT } from '../hooks/refs.ts'
-import { cmd } from './start-stubs.ts'
+import { BRAKE_DENY_PREFIX, recordRalph } from '../hooks/brake'
+import { BRAKE_DEFAULT } from '../hooks/refs'
+import { cmd } from './start-stubs'
 
 const RALPH = '---\niteration: 3\nmax_iterations: 20\n---\nx'
 const RALPH7 = '---\niteration: 7\nmax_iterations: 20\n---\nx'
 const ACTIVE = '/p/.claude/ralph-loop.local.md'
 const PAUSED = `${ACTIVE}.paused`
 const CFG_USD = '{"brake":{"enabled":true,"usdBudget":1}}'
-const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 8, bodyColumns: 80, scroll: { offset: 0, bodyRows: 8 }, view: {} } } as const
+const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 8, bodyColumns: 80, scroll: { offset: 0, bodyRows: 8 }, view: {} } } as const
 const RAN = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
 
 type Seen = { brake: Array<{ paused: boolean; reason: string | null; loopStartUsd: number | null; tokens: number; ralph: 'suspended' | 'failed' | 'other' | 'none' | null }>; repeat: unknown[]; toasts: string[]; notified: string[]; aborted: string[]; status: string; runs: string[][] }

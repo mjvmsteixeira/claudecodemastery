@@ -1,6 +1,6 @@
 import type { On } from 'claude-code'
-import { loadConfig } from './config.ts'
-import { ageNote, MEMPALACE_SEARCH } from './mempalace-age.ts'
+import { loadConfig } from './config'
+import { ageNote, MEMPALACE_SEARCH } from './mempalace-age'
 
 type Block = { type: string; text?: string; content?: unknown; [k: string]: unknown }
 

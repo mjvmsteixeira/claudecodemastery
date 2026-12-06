@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
-import { latestPluginDir } from '../hooks/plugin-paths.ts'
+import { latestPluginDir } from '../hooks/plugin-paths'
 
 const ROOT = '/h/.claude/plugins/cache/prumo/prumo-base'
 

@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { collectSecrets, compileExtra, countPlaceholders, forgetRefs, redactText, rememberRef } from '../hooks/redact-patterns.ts'
-import { positives, leaks, SECRETS_ONLY, V, W } from './coverage-cases.ts'
+import { collectSecrets, compileExtra, countPlaceholders, forgetRefs, redactText, rememberRef } from '../hooks/redact-patterns'
+import { positives, leaks, SECRETS_ONLY, V, W } from './coverage-cases'
 
 const PW = 'pass' + 'word='
 const SN = 'sen' + 'ha: '

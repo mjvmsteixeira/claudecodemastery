@@ -1,14 +1,14 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface, On, ProcessRunResult } from 'claude-code'
-import { checkApprovalFile, FORGED_NOTE, humanRecord, requestApproval, SHOWN_MAX, spendHumanRecord } from './approval.tsx'
-import { approvalIdOf, parseGateDenial, sha256Hex } from './approval-parse.ts'
-import { loadConfig, prumoHome, readJsonFile } from './config.ts'
-import { latestPluginDir } from './plugin-paths.ts'
-import { AGENTS_DEFAULT } from './refs.ts'
+import { checkApprovalFile, FORGED_NOTE, humanRecord, requestApproval, SHOWN_MAX, spendHumanRecord } from './approval'
+import { approvalIdOf, parseGateDenial, sha256Hex } from './approval-parse'
+import { loadConfig, prumoHome, readJsonFile } from './config'
+import { latestPluginDir } from './plugin-paths'
+import { AGENTS_DEFAULT } from './refs'
 import {
   checkArgv, checkEnvName, clientArgv, isolatedEnv, maskSecrets, parseSecretRef, protectedArg, protectedDir, secretCallLine, secretCallText,
   shellQuote,
-} from './secret-exec.ts'
+} from './secret-exec'
 
 const agentsRef = atom({ plugin: 'prumo-guard', key: 'agents' } as const, AGENTS_DEFAULT)
 

@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { cmd } from './start-stubs.ts'
+import { cmd } from './start-stubs'
 
 // `$.env`/`$.fs` só se chamam a partir do módulo do plugin (regra do host), por
 // isso `loadConfig` testa-se pelo que `/prumo-guard` mostra da configuração lida.

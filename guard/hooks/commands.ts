@@ -1,11 +1,11 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
-import { APPROVAL_PANE } from './approval.tsx'
-import { loadConfig, prumoHome } from './config.ts'
-import { readMode, writeMode, type PrumoMode } from './mode.ts'
-import { redactConfigProblem, setRedactOn } from './redact.ts'
-import { captureState } from './capture.ts'
-import { refreshStatus } from './status.ts'
+import { APPROVAL_PANE } from './approval'
+import { loadConfig, prumoHome } from './config'
+import { readMode, writeMode, type PrumoMode } from './mode'
+import { redactConfigProblem, setRedactOn } from './redact'
+import { captureState } from './capture'
+import { refreshStatus } from './status'
 
 const redactOn = atom({ plugin: 'prumo-guard', key: 'redactOn' } as const, true)
 const redactHits = atom({ plugin: 'prumo-guard', key: 'redactHits' } as const, 0)

@@ -1,6 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { stubStart } from './start-stubs.ts'
+import { stubStart } from './start-stubs'
 
 const HIDDEN = '{"agents":{"hidden":["prumo-secops:prumo-ir-saas-01"]},"brake":{"usdBudget":7}}'
 const run = (args: string, origin: object) => ({ command: 'prumo-guard-agents', args, origin, presentation: { layout: 'main', columns: 80 } }) as never

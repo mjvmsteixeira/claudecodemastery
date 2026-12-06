@@ -1,11 +1,11 @@
 import { atom, read, update } from 'claude-code'
-import { APPROVALS_DEFAULT, PENDING_DEFAULT } from './refs.ts'
+import { APPROVALS_DEFAULT, PENDING_DEFAULT } from './refs'
 import type { EngineInterface, On } from 'claude-code'
 import type { PrumoGuardApproval, PrumoGuardLevel, PrumoGuardPending, PrumoGuardRule } from '../types'
-import { approvalIdOf, displayCommand, parseGateDenial, quoteCommand } from './approval-parse.ts'
-import { prumoHome } from './config.ts'
-import { addRule, ruleFor } from './rules.tsx'
-import { refreshStatus } from './status.ts'
+import { approvalIdOf, displayCommand, parseGateDenial, quoteCommand } from './approval-parse'
+import { prumoHome } from './config'
+import { addRule, ruleFor } from './rules'
+import { refreshStatus } from './status'
 
 // O validador só lê átomos declarados no próprio ficheiro quando se escreve (update); a leitura usa o de refs.ts.
 const pending = atom({ plugin: 'prumo-guard', key: 'pending' } as const, PENDING_DEFAULT)

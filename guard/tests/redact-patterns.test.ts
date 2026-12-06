@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { redactText, compileExtra, countPlaceholders } from '../hooks/redact-patterns.ts'
+import { redactText, compileExtra, countPlaceholders } from '../hooks/redact-patterns'
 
 const ALL = { pii: true, internalIps: false, extra: [] }
 const SECRETS_ONLY = { pii: false, internalIps: false, extra: [] }

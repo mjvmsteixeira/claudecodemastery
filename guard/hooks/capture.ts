@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
-import { collectSecrets, forgetRefs, redactText, rememberRef, type RedactOptions } from './redact-patterns.ts'
-import { latestPluginDir } from './plugin-paths.ts'
+import { collectSecrets, forgetRefs, redactText, rememberRef, type RedactOptions } from './redact-patterns'
+import { latestPluginDir } from './plugin-paths'
 
 const MAX_PER_PROMPT = 10
 const FIELD = 'value'

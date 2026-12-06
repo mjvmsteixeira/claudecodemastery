@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { checkArgv, checkEnvName, maskSecrets, parseSecretRef, protectedArg, protectedDir, secretCallLine, secretCallText, shellQuote } from '../hooks/secret-exec.ts'
+import { checkArgv, checkEnvName, maskSecrets, parseSecretRef, protectedArg, protectedDir, secretCallLine, secretCallText, shellQuote } from '../hooks/secret-exec'
 
 const ALLOW = ['psql', 'curl', 'gh']
 

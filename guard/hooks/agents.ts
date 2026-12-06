@@ -1,5 +1,5 @@
 import type { EngineInterface, On } from 'claude-code'
-import { loadConfig, prumoHome } from './config.ts'
+import { loadConfig, prumoHome } from './config'
 
 const HUMAN_ONLY = 'prumo-guard: este comando só aceita a tecla Enter da pessoa.'
 
