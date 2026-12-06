@@ -33,9 +33,30 @@ Se não houver framework de UI nem `*.html`, informar que o `ux-audit` não se a
 
 ### 2. Carregar regras do projecto
 
-Se existir `rules/audit/ux.md` na raiz do projecto auditado, ler e incorporar (design
+**DESIGN.md** ([spec `alpha`](https://github.com/google-labs-code/design.md/blob/main/docs/spec.md)).
+Descobrir: `DESIGN.md` na raiz do projecto; senão
+`find . -maxdepth 4 -name DESIGN.md -not -path '*/node_modules/*'`. Com vários (monorepo), usar o
+da raiz; sem raiz, listar os encontrados e usar o mais próximo do scope auditado. Dizer no
+relatório qual foi usado. Se existir, correr o lint (read-only — o `ux-audit` nunca escreve nem
+corrige o `DESIGN.md`):
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/skills/ux-audit/scripts/design-md-lint.sh" <DESIGN.md>
+```
+
+- exit 0 ou 1: tokens (front matter YAML) e findings do lint disponíveis. Os `warning` de
+  `section-order`/`unknown-key` não bloqueiam; os tokens continuam a ser usados.
+- exit 2 ou 3: seguir sem lint e dizê-lo no relatório ("lint do DESIGN.md não correu: <razão>"),
+  nunca "DESIGN.md sem problemas".
+- O lint só verifica contraste nos pares `backgroundColor`/`textColor` de `components`. Sem
+  `components`, o relatório não diz "contraste OK": diz que o lint não cobriu contraste e o
+  agente `a11y` verifica no código.
+
+Depois, se existir `rules/audit/ux.md` na raiz do projecto auditado, ler e incorporar (design
 tokens, componentes canónicos, padrões obrigatórios, brand guidelines, limites de
-qualidade). Se não existir, prosseguir só com o baseline universal. (o devkit não empacota templates de rules nem oferece criá-los — ver devkit/CLAUDE.md)
+qualidade). Se `DESIGN.md` e `rules/audit/ux.md` divergirem num token, reportar a divergência
+como finding (`design-system`, severidade média) em vez de escolher um. Sem nenhum dos dois,
+prosseguir só com o baseline universal. (o devkit não empacota templates de rules nem oferece criá-los — ver devkit/CLAUDE.md)
 
 ### 3. Carregar references conforme o scope e lançar agentes paralelos
 
@@ -46,7 +67,12 @@ qualidade). Se não existir, prosseguir só com o baseline universal. (o devkit 
 | `responsive` | `references/responsive.md` | Responsividade + breakpoints do projecto |
 | `design-system` / `components` | `references/design-system.md` | Qualidade de componentes + design system |
 
-Lançar um agente por scope activo, em paralelo.
+Lançar um agente por scope activo, em paralelo. Com DESIGN.md:
+
+- O agente `design-system` recebe o bloco de tokens do DESIGN.md e os findings `broken-ref`,
+  `orphaned-tokens` e `missing-*` do lint.
+- O agente `a11y` recebe os findings `contrast-ratio` do lint.
+- Findings vindos do lint levam a origem "lint DESIGN.md".
 
 ### 3b. Verificação ao vivo (opcional, via `chrome-live`)
 

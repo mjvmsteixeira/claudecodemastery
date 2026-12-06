@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.1.0 — 2026-12-06
+
+**Added:** `ux-audit` lê o `DESIGN.md` do projecto (spec `google-labs-code/design.md`, `alpha`) e corre o lint `@google/design.md@0.4.0` através de `skills/ux-audit/scripts/design-md-lint.sh`. Dependência soft: sem `npx` ou rede o audit segue e o relatório diz que o lint não correu.
+
+- Descoberta: `DESIGN.md` na raiz; num monorepo sem raiz, o mais próximo do scope auditado.
+- O agente `design-system` recebe os tokens e os findings `broken-ref`/`orphaned-tokens`/`missing-*`; o agente `a11y` recebe os `contrast-ratio`. Sem `components`, o lint não cobre contraste e o relatório di-lo.
+- `DESIGN.md` e `rules/audit/ux.md` a divergir num token → finding de severidade média.
+- `smoke.sh` verifica que o wrapper existe e é executável.
+
 ## v1.0.0 — 2026-10-14
 
 **Alinhamento de versão com a release `prumo-2026.10.0`.** Sem mudanças funcionais neste plugin.

@@ -18,3 +18,10 @@ Se carregadas de `rules/audit/ux.md`, verificar adicionalmente:
 - Componentes proibidos em uso (mapa do design system)
 - Padrões obrigatórios em falta (ex: ErrorRecovery em páginas com fetch)
 - Brand inconsistente (nome, logo, idioma)
+
+## Com DESIGN.md
+
+Quando a skill carregou um `DESIGN.md` (passo 2), os tokens do front matter são o design system de referência:
+- Cor ou tamanho literal no código que não existe nos tokens → finding "valor fora do design system", com `ficheiro:linha` e o token mais próximo
+- Componente declarado em `components` sem implementação reconhecível no código → `info`
+- Findings `broken-ref`, `orphaned-tokens` e `missing-*` do lint entram tal como vêm, com origem "lint DESIGN.md"

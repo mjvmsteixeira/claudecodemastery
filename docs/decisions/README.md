@@ -22,6 +22,7 @@ Este repositório é público. Antes de promover uma decisão, retirar o que ide
 | Data | Decisões | Estado | Ficheiro |
 |---|---|---|---|
 | 2026-10-14 | prumo-guard e guardrails do loop autónomo (D1–D15) | em vigor, com alterações | [2026-10-14-prumo-guard.md](2026-10-14-prumo-guard.md) |
+| 2026-12-06 | DESIGN.md como formato de identidade visual nos plugins devkit e design (D1–D4) | em vigor | [2026-12-06-design-md.md](2026-12-06-design-md.md) |
 
 ## Por promover
 
