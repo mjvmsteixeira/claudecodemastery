@@ -70,6 +70,14 @@ else
   fail "commands/product-design.md ausente"
 fi
 
+# 5. wrapper do lint do DESIGN.md presente e executável
+dml="$plugin_root/skills/product-design/scripts/design-md-lint.sh"
+if [ -x "$dml" ]; then
+  ok "product-design: design-md-lint.sh executável"
+else
+  fail "product-design: scripts/design-md-lint.sh ausente ou não executável"
+fi
+
 # Resumo
 echo
 echo "  passed=$PASSED  failed=$FAILED  warned=$WARNED"

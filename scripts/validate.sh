@@ -395,6 +395,13 @@ for p in "${PLUGINS[@]}"; do
   fi
 done
 
+# prumo-design é standalone: a sua cópia do wrapper do lint tem de ser byte-idêntica à do devkit
+if cmp -s devkit/skills/ux-audit/scripts/design-md-lint.sh design/skills/product-design/scripts/design-md-lint.sh; then
+  pass "design-md-lint.sh idêntico entre devkit e design"
+else
+  fail "design-md-lint.sh divergiu entre devkit e design"
+fi
+
 # ──────────────────────── 4. lib/*.sh ────────────────────────
 section "lib/ (per plugin)"
 
