@@ -24,6 +24,15 @@ O pacote legítimo é **`graphifyy`** (expõe os binários `graphify` e `graphif
 **`graphify` é um slot por reclamar no PyPI** (404 verificado em 2026-07-12) — alvo aberto de typosquat.
 Instalar sempre `uv tool install graphifyy==<versão>`, pinado. Se `graphify` aparecer no PyPI: **alarme**.
 
+**Um upgrade pinado perde os extras.** `uv tool install graphifyy==<versão>` reinstala só o pacote base e tira os extras que lá estavam (visto a 2026-12-06: o `tree-sitter-sql` desapareceu, e com ele a extracção de SQL, sem erro nenhum). Antes do upgrade, anotar os extras; no upgrade, repeti-los:
+
+```bash
+uv tool list --show-extras 2>/dev/null | grep -i '^graphifyy'    # o que está instalado, com extras
+uv tool install 'graphifyy[sql,terraform]==<versão>'             # o upgrade leva-os consigo
+```
+
+Verificar pelo comportamento: um `graphify update .` num repo com `.sql` ou `.tf` tem de continuar a produzir nós desses ficheiros.
+
 ## Regra dura — o caminho determinístico é um flag path, não o default
 
 A promessa "AST determinístico, offline, sem embeddings" **só se cumpre em dois comandos**:
