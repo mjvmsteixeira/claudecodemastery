@@ -49,7 +49,7 @@ else
 fi
 
 # 3. references presentes e não-vazios
-for ref in routing.md native-handoffs.md quality-floor.md; do
+for ref in routing.md native-handoffs.md quality-floor.md extract.md; do
   rf="$plugin_root/skills/product-design/references/$ref"
   if [ -f "$rf" ] && [ -s "$rf" ]; then
     ok "references/$ref presente e não-vazio"

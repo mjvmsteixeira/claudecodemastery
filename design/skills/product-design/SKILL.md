@@ -21,9 +21,10 @@ nomear, **não triggerar** — tem outro caminho em mente.
 
 ## Routing
 
-Decidir entre **mockup mode** e **system mode** e detetar dependências antes de arrancar.
+Decidir entre **mockup mode**, **system mode** e **extract mode** e detetar dependências antes de arrancar.
 Regras completas em `references/routing.md`. Resumo: sub-comando explícito ganha; senão,
-sinais no brief; se ambíguo, uma pergunta de confirmação.
+sinais no brief (URL ou caminho com "extrai/tira/documenta" → extract); se ambíguo, uma
+pergunta de confirmação.
 
 ## Mockup mode — pipeline
 
@@ -62,19 +63,35 @@ Um design system do produto: tokens + biblioteca de componentes, num Claude Desi
 5. **Validar** — gate `.render-check.json` (total/bad/thin/variants-identical); reportar o
    delta.
 
+## Extract mode — pipeline
+
+Gera um `DESIGN.md` conforme a spec a partir de código (caminho) ou de uma página aberta no
+Chrome (URL, via `chrome-live`). Não desenha nada: só valores observados, com origem anotada.
+Procedimento completo em `references/extract.md`.
+
+1. **Fonte** — caminho → código; URL → `chrome-live` read-only (sem ele, a fonte ao vivo fica
+   indisponível, diz-se, e propõe-se o código).
+2. **Recolha e fusão** — por categoria da spec; quase-iguais fundidos por papel, com contagem.
+3. **Escrever** — pela ordem da spec; sem evidência → `omitted` com `reason`.
+4. **Lint** — `design-md-lint.sh`; erros → corrigir, no máximo 2 voltas.
+5. **Destino** — nunca sobrescrever um `DESIGN.md` existente: `DESIGN.extracted.md` + diff.
+
 ## Dependências (degradação)
 
 - `frontend-design`: soft — sem ela, plano mínimo rotulado.
 - `DESIGN.md` + lint (mockup mode): soft — sem DESIGN.md, comportamento inalterado; sem lint,
   tokens do YAML e contraste à mão, dito no relatório. Detalhe em `references/routing.md`.
+- `chrome-live` (prumo-devkit): soft, só a fonte ao vivo do extract mode — sem ele, a fonte
+  código continua.
 - `Artifact` (login claude.ai): soft no mockup mode — sem login, HTML local.
 - `design-sync`/`DesignSync` (login + design scopes): hard no system mode — sem autorização,
   modo indisponível (`/design-login`). Detalhe na Fase 3.
 
-Nunca falhar duro no mockup mode.
+Nunca falhar duro no mockup mode nem no extract mode.
 
 ## O que este skill NÃO faz
 
 - Não define paletas, grids nem surface CSS — isso é da `frontend-design` e das tools nativas.
+- No extract mode, não inventa valores nem sobrescreve um `DESIGN.md` existente.
 - Não gera `.pptx`/`.pdf`/`.mp4`.
 - Não auto-triggera.

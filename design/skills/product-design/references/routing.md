@@ -2,18 +2,26 @@
 
 ## Decisão de modo
 
-Dois modos. Decidir por esta ordem:
+Três modos. Decidir por esta ordem:
 
-1. **Sub-comando explícito** — `/product-design mockup ...` ou `/product-design system ...`,
-   ou o utilizador diz "mockup mode" / "system mode". Respeitar.
+1. **Sub-comando explícito** — `/product-design mockup ...`, `/product-design system ...` ou
+   `/product-design extract ...`, ou o utilizador diz "mockup mode" / "system mode" /
+   "extract mode". Respeitar.
 2. **Sinais no brief** — se não houver sub-comando:
    - → **mockup mode**: "página", "landing", "deck", "slide", "poster", "pricing screen",
      "mockup de X", "desenha-me o ecrã de Y". Uma superfície, um artefacto.
    - → **system mode**: "design system", "biblioteca de componentes", "component library",
      "tokens", "brand", "linguagem visual do produto", "kit de UI". Um sistema reutilizável.
+   - → **extract mode**: um caminho ou URL no pedido com o verbo "extrai", "tira",
+     "documenta" ou "mapeia" aplicado ao design ("extrai o design deste site", "documenta o
+     design de ./app", "tira os tokens de http://localhost:8000"). Produz um `DESIGN.md`
+     a partir do que já existe; não desenha nada novo. Procedimento em `references/extract.md`.
 3. **Ambíguo** — se os sinais não decidirem, fazer UMA pergunta de confirmação antes de
    arrancar (não adivinhar): "Queres um mockup único desta surface, ou o design system do
-   produto (tokens + componentes)?"
+   produto (tokens + componentes)?" Pedidos como "o design deste site" **sem** URL nem
+   caminho perguntam extract vs mockup ("Extraio o design que já existe para um DESIGN.md,
+   ou desenho um mockup novo?"). Com URL ou repo e verbo de extracção, não perguntar:
+   extract.
 
 ## Deteção de dependências
 
@@ -58,6 +66,20 @@ Wrapper não encontrado, ou qualquer exit diferente de 0/1/2, conta como exit 3.
 
 A linha de dependências do arranque inclui
 `DESIGN.md: <caminho> (lint: N erros, M avisos | não correu: razão | ausente)`.
+
+### chrome-live (prumo-devkit) — soft, só a fonte ao vivo do extract mode
+
+Só no extract mode com URL ou tab. Procurar o guard:
+
+```bash
+GUARD="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/chrome-live/scripts/cdp-guard.sh' 2>/dev/null | sort -V | tail -1)"
+```
+
+Sem guard, ou sem Chrome com remote-debugging: dizer "chrome-live indisponível — fonte ao
+vivo não disponível" e propor a fonte código; nunca falhar. Só verbos read-only
+(`list`, `shot`, `snap`, `html`, `net`); `eval` e outros activos só com autorização
+explícita do utilizador. A linha de dependências do arranque inclui
+`chrome-live: <caminho do guard | indisponível>` quando a fonte é ao vivo.
 
 ### Artifact (login claude.ai) — soft no mockup mode
 

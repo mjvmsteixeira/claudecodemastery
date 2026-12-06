@@ -1,0 +1,35 @@
+:root {
+  --brand: #0B5FFF;
+  --ink: #111418;
+  --paper: #FFFFFF;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Inter", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+h1 {
+  font-family: "Fraunces", serif;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.btn {
+  display: inline-block;
+  background: var(--brand);
+  color: var(--paper);
+  border-radius: 6px;
+  padding: 12px 20px;
+}
+
+header { border-bottom: 1px solid #F1F1F1; }
+main { border-top: 1px solid #F2F2F2; }
+.cartao { border: 1px solid #F3F3F3; }
+.nota { border-left: 1px solid #F4F4F4; }
+footer { border-top: 1px solid #F5F5F5; }
