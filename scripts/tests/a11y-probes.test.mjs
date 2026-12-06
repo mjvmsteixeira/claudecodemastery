@@ -151,6 +151,9 @@ async function main() {
   verifica('focus-order: botão com anel por defeito é visibleFocus true', f3.items[1]?.visibleFocus === true, f3.items[1]);
   verifica('focus-order: foco devolvido ao body',
     (await avalia(s, 'document.activeElement === document.body')) === true);
+  const f3b = await percorreTab(s, 3);
+  verifica('focus-order: segunda corrida recomeça no início do documento',
+    f3b.items.length === 3 && f3b.items[0].selector === f3.items[0].selector, [f3.items[0], f3b.items[0]]);
   verifica('focus-order: estado limpo (nova corrida recomeça)',
     (await avalia(s, 'globalThis.__prumoFocusLog === undefined')) === true);
 
@@ -163,12 +166,26 @@ async function main() {
   // --- alvos.html ---
   s = await abre('alvos.html');
   const t2 = await corre(s, 'tap-targets');
-  verifica('tap-targets alvos: 1 item, 30x30 warn, sem truncagem',
-    t2.truncated === false && t2.items.length === 1 && t2.items[0].level === 'warn' && t2.items[0].width === 30, t2.items);
+  verifica('tap-targets alvos: fail (16x16) antes de warn (30x30), 48x48 ausente, sem truncagem',
+    t2.truncated === false && t2.items.length === 2 && t2.items[0].level === 'fail' && t2.items[0].width === 16
+      && t2.items[1].level === 'warn' && t2.items[1].width === 30, t2.items);
   const fc = await percorreTab(s, 40);
-  verifica('focus-order alvos: termina e devolve o foco ao body',
-    fc.done === true && (await avalia(s, 'document.activeElement === document.body')) === true, fc);
-  verifica('focus-order alvos: 2 steps (ciclo/saída em vez de 40)', fc.items.length === 2, fc.items.length);
+  verifica('focus-order alvos: sai da página (nota "foco saiu da página"), 3 steps, foco no body',
+    fc.done === true && fc.items.length === 3 && (fc.notes || []).some((n) => /saiu da página/.test(n))
+      && (await avalia(s, 'document.activeElement === document.body')) === true, fc);
+
+  // --- armadilha.html: o Tab fica preso entre dois botões ---
+  s = await abre('armadilha.html');
+  const ar = await percorreTab(s, 40);
+  verifica('focus-order armadilha: nota "ciclo em"', (ar.notes || []).some((n) => /^ciclo em /.test(n)), ar.notes);
+  verifica('focus-order armadilha: 2 steps e foco no body',
+    ar.items.length === 2 && (await avalia(s, 'document.activeElement === document.body')) === true, ar.items);
+
+  // --- iframe.html: o foco anda dentro do iframe, sem falsa armadilha ---
+  s = await abre('iframe.html');
+  const fr = await percorreTab(s, 40);
+  verifica('focus-order iframe: nota de iframe, sem "ciclo em"',
+    (fr.notes || []).some((n) => /iframe\/shadow DOM/.test(n)) && !(fr.notes || []).some((n) => /^ciclo em /.test(n)), fr);
 
   // --- sondas só lêem: o DOM não mudou ---
   s = await abre('violacoes.html');

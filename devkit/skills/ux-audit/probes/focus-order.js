@@ -9,9 +9,11 @@
 //       c) avaliar este ficheiro (regista o elemento focado como mais um passo)
 //     Cada avaliação acumula em globalThis.__prumoFocusLog e devolve o log até ao momento.
 //  3. A corrida termina (done: true) quando: o foco volta ao <body> / sai da página (nota "foco saiu
-//     da página"), um elemento repete (nota "ciclo em <selector>", o repetido não conta como passo)
-//     ou se chega ao limite (nota "limite de N passos"). Ao terminar, a sonda faz blur() para devolver
-//     o foco ao <body>, apaga o estado (__prumoFocusLog/__prumoFocusEls/__prumoTabSteps) e a corrida
+//     da página"), um elemento repete (nota "ciclo em <selector>", o repetido não conta como passo;
+//     se o repetido for um iframe ou tiver shadowRoot, o foco está a andar lá dentro: nota "foco dentro
+//     de <selector> (iframe/shadow DOM): ordem interna não verificada", sem alegar armadilha)
+//     ou se chega ao limite (nota "limite de N passos"). Ao terminar, a sonda foca o <body> (tabindex=-1 temporário,
+//     para que o Tab seguinte recomece no início do documento), apaga o estado (__prumoFocusLog/__prumoFocusEls/__prumoTabSteps) e a corrida
 //     seguinte recomeça do zero. Antes do fim, `done: false` e `items` parciais.
 //  visibleFocus é heurístico: outline visível, box-shadow ou :focus-visible com sombra/contorno.
 (() => {
@@ -35,7 +37,11 @@
     notes.push('foco saiu da página');
     done = true;
   } else if (els.includes(el)) {
-    notes.push(`ciclo em ${sel(el)}`);
+    if (el.tagName === 'IFRAME' || el.shadowRoot) {
+      notes.push(`foco dentro de ${sel(el)} (iframe/shadow DOM): ordem interna não verificada`);
+    } else {
+      notes.push(`ciclo em ${sel(el)}`);
+    }
     done = true;
   } else {
     const cs = getComputedStyle(el);
@@ -47,7 +53,10 @@
   }
   const items = log.slice();
   if (done) {
-    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    // blur() não repõe o ponto de partida da navegação por teclado: focar o body (tabindex temporário) repõe.
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
     delete g.__prumoFocusLog; delete g.__prumoFocusEls; delete g.__prumoTabSteps;
   }
   return { probe: 'focus-order', items, truncated: false, done, ...(notes.length ? { notes } : {}) };

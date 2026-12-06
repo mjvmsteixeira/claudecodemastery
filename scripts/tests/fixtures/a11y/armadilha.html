@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head><meta charset="utf-8"><title>Armadilha</title></head>
+<body>
+<h1>Armadilha de foco</h1>
+<button id="x">X</button><button id="y">Y</button>
+<script>
+  const x = document.getElementById('x'), y = document.getElementById('y');
+  x.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); y.focus(); } });
+  y.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); x.focus(); } });
+</script>
+</body>
+</html>
