@@ -14,7 +14,7 @@ Terceiro plugin do marketplace `prumo`, ao lado de `prumo-base` e `prumo-secops`
 | **security-scan** | command + skill | OWASP Top 10, secrets, IaC, dependências vulneráveis (multi-stack). `--auto-fix-safe` para updates de patch + headers em falta (não inclui `.gitignore`/`.env*`). |
 | **infra-audit** | command + skill | Docker, Kubernetes, systemd, reverse proxy, Ansible, Terraform, CI/CD |
 | **ux-audit** | command + skill | WCAG 2.1 AA, heurísticas Nielsen, responsividade, design system. Lê o `DESIGN.md` do projecto (spec `alpha`) e corre o lint `@google/design.md@0.4.0` (soft: precisa de `npx` e rede). Passo 3c opt-in: cinco sondas de acessibilidade no DOM renderizado via `chrome-live` (toque, foco, campos, globais, contraste), com consentimento explícito. |
-| **code-quality** | command + skill | Dead code, arquitectura, complexidade, cobertura de testes |
+| **code-quality** | command + skill | Dead code, arquitectura, complexidade, cobertura de testes; scope opcional `modern-web` (soft): padrões web legados via `legacy-scan` do Modern Web Guidance (`modern-web-guidance@1.0.3`, read-only, secção fora do score) |
 | **performance-audit** | command + skill | Bundle size, N+1 queries, I/O bloqueante, resource leaks |
 | **local-reviewer** | agent + skill | Segunda opinião via Ollama qwen3-coder local — read-only, sem cloud |
 | **ngrok-expose** | command + skill | Túnel ngrok HTTPS (authtoken via Vault do prumo-base) |

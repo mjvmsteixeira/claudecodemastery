@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.0 — 2026-12-06
+
+**Added:** `code-quality` ganha o scope opcional `modern-web`: corre o `legacy-scan` do Modern Web Guidance (`modern-web-guidance@1.0.3`, fixo) através de `skills/code-quality/scripts/mwg-legacy-scan.sh`, só em projectos com frontend.
+
+- Dependência soft: sem `npx`, rede ou saída JSON válida, o audit segue e o relatório diz "modern-web-guidance não disponível". Só `legacy-scan --json`, read-only; nunca o fluxo "Modernize".
+- Findings passam pela verificação `keepWhen`/`dropWhen`; o relatório conta os descartados e diz que o scan cobre ~20% do catálogo de guias.
+- Reference `references/modern-web.md`; `smoke.sh` verifica o wrapper. Decisão em `docs/decisions/2026-12-06-modern-web-guidance.md`.
+
+**Changed:** `shared/scoring.md` e `shared/ci-mode.md` passam a definir as secções informativas: fora do total, nunca movem o score nem o exit code (em `--ci`, chave própria no JSON, severidade info/média). A `SKILL.md` do `code-quality` referencia-os em vez de ter regra própria.
+
 ## v1.2.0 — 2026-12-06
 
 **Added:** `ux-audit` ganha o passo opt-in 3c "Verificação activa": cinco sondas de JS (`skills/ux-audit/probes/`: áreas de toque, ordem de foco por Tab, campos sem nome acessível, globais da página, contraste) corridas no DOM renderizado via `chrome-live`.

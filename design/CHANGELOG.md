@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.0 — 2026-12-06
+
+### Added
+
+- Modo mockup consulta a skill externa `modern-web-guidance` (soft) no passo Build: uma pesquisa de 2–5 palavras por padrão de UI do plano, aplicando guias e fallbacks. Decide APIs e padrões de plataforma (ex.: `<dialog>`, atributos de autofill), nunca cores nem tamanhos. Sem a skill, o mockup segue como na 1.2.0 e o relatório diz "modern-web-guidance não disponível". Uma feature com suporte insuficiente mantém-se com o fallback do guia. Decisão em `docs/decisions/2026-12-06-modern-web-guidance.md`.
+
 ## v1.2.0 — 2026-12-06
 
 ### Added
