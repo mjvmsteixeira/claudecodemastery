@@ -107,6 +107,14 @@ else
   warn "node ausente — chrome-live exige Node 22+"
 fi
 
+# 10. ux-audit: wrapper do lint do DESIGN.md presente e executável
+dml="$plugin_root/skills/ux-audit/scripts/design-md-lint.sh"
+if [ -x "$dml" ]; then
+  ok "ux-audit: design-md-lint.sh executável"
+else
+  fail "ux-audit: scripts/design-md-lint.sh ausente ou não executável"
+fi
+
 echo
 echo "  passed=$PASSED  failed=$FAILED  warned=$WARNED"
 

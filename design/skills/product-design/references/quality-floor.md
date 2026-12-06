@@ -1,6 +1,6 @@
 # Quality floor
 
-Aplicado antes de entregar, em ambos os modos. **Verificável**, não declarativo: cada item é
+Aplicado antes de entregar, nos modos mockup e system (no extract, o gate é o lint do `extract.md`). **Verificável**, não declarativo: cada item é
 uma verificação concreta, não uma afirmação.
 
 ## Checklist
@@ -11,11 +11,15 @@ uma verificação concreta, não uma afirmação.
    de foco visível. Nunca `outline: none` sem substituto.
 3. **`prefers-reduced-motion: reduce`** respeitado — animações decorativas não arrancam sob
    esta media query.
-4. **Coerência com o plano da frontend-design** — cada cor e tamanho no código traça ao token
-   plan devolvido pela `frontend-design`. Se um valor não está no plano, não foi inventado
-   aqui: voltar ao plano. (O `product-design` verifica; não decide a paleta.)
-5. **Contraste** — o par texto/fundo herdado do plano tem ratio ≥ 4.5 para body, ≥ 3 para
-   display grande. Verificar os números, não assumir.
+4. **Coerência com os tokens** — cada cor e tamanho no código traça a um token do DESIGN.md,
+   ou ao plano da `frontend-design` quando o DESIGN.md não o define. Se um valor não está em
+   nenhum, não foi inventado aqui: voltar à fonte. (O `product-design` verifica; não decide a
+   paleta.)
+5. **Contraste** — cada par texto/fundo tem ratio ≥ 4.5 para body, ≥ 3 para display grande.
+   Com DESIGN.md, os pares de `components` vêm do finding `contrast-ratio` do lint; os
+   restantes pares calculam-se à mão com o ratio escrito. Lint indisponível (exit 3) ou sem
+   `components`: tudo à mão, e dizer que o lint não cobriu contraste. Verificar os números,
+   não assumir.
 6. **Real data** — zero "lorem ipsum", zero "John Doe". Placeholders, se inevitáveis, são
    rotulados explicitamente (`<!-- PLACEHOLDER: substituir -->`).
 

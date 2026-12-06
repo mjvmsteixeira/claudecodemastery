@@ -25,7 +25,7 @@ guard/    ← prumo-guard  · mod de guardrails (recomenda prumo-base e prumo-se
 
 **`prumo-guard`** é um mod (`guard/hooks/hooks.json` → `modules`), não um plugin de hooks bash. Valida-se com `claude plugin validate guard`, testa-se com `claude plugin test guard` e `bash guard/smoke.sh`. Usa os hooks do base e do secops como classificadores (approval-gate 0.11.0, `vault-read-field.sh` do base 0.14.0). O validador impõe: um só `session.start` sem matcher e um só hook sem matcher por evento (despachante em `observers.ts`), nomes de evento literais, átomos declarados em cada ficheiro que os usa. API de mods em early access; detalhe em `guard/README.md`.
 
-**`prumo-design`** é standalone quanto a outros plugins prumo; depende da stack nativa de design do Claude (frontend-design + Artifact + design-sync).
+**`prumo-design`** é standalone quanto a outros plugins prumo, salvo o extract ao vivo, que usa o `chrome-live` do `prumo-devkit` como dependência opcional (soft); depende da stack nativa de design do Claude (frontend-design + Artifact + design-sync).
 
 ## Dois CLAUDE.md de runtime — não confundir com este
 

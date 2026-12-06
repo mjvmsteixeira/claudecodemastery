@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.2.0 — 2026-12-06
+
+### Added
+
+- Modo extract: gera um `DESIGN.md` conforme a spec a partir de código ou de uma página aberta (`chrome-live`), só com valores observados e origem anotada; nunca sobrescreve um `DESIGN.md` existente (`DESIGN.extracted.md` + diff); lint antes da entrega.
+- Modo system (saída local) com `DESIGN.md` existente escreve `DESIGN.proposed.md` (tokens da `frontend-design`); o extract mantém `DESIGN.extracted.md`; nenhum dos dois sobrescreve um ficheiro já existente sem perguntar.
+
+### Changed
+
+- Modo system sem autorização `DesignSync` deixa de parar: entrega um `DESIGN.md` local (tokens da `frontend-design`, componentes como tokens), rotulado "sem Claude Design project — DESIGN.md local", e indica `/design-login` para a biblioteca de componentes. `DesignSync` passa de hard a soft; o princípio passa a "Nunca falhar duro".
+
+## v1.1.0 — 2026-12-06
+
+### Added
+
+- Modo mockup consome o `DESIGN.md` do projecto: tokens como restrições fixas para a `frontend-design`, lint com o wrapper `design-md-lint.sh` (soft, exit 0/1/2/3), e quality floor com contraste pelo lint nos pares de componentes. Com erros no lint, pára e pergunta; sem `DESIGN.md`, comportamento da 1.0.0.
+
 ## v1.0.0 — 2026-10-14
 
 **Alinhamento de versão com a release `prumo-2026.10.0`.** Sem mudanças funcionais neste plugin.

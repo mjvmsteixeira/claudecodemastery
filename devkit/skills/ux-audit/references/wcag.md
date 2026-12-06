@@ -47,7 +47,8 @@ Referência carregada pela skill `ux-audit` quando o scope inclui `a11y`.
 - Texto normal: ratio ≥ 4.5:1
 - Texto large (≥18pt ou ≥14pt bold): ratio ≥ 3:1
 - UI components e estados focus: ratio ≥ 3:1
-- Avisar quando contraste falha (usar APCA ou WCAG2 calculator)
+- Avisar quando contraste falha. Os pares de componentes do DESIGN.md vêm do finding `contrast-ratio` do lint; todos os outros pares (e todos quando não há DESIGN.md ou `components`) calculam-se a partir dos valores do código, com o ratio escrito no finding
+- Sem `components` no DESIGN.md, o lint não cobre contraste: nunca reportar "contraste OK" por causa dele
 
 **Animação e movimento:**
 - `prefers-reduced-motion` respeitado

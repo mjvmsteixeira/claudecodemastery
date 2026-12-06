@@ -49,7 +49,7 @@ else
 fi
 
 # 3. references presentes e não-vazios
-for ref in routing.md native-handoffs.md quality-floor.md; do
+for ref in routing.md native-handoffs.md quality-floor.md extract.md; do
   rf="$plugin_root/skills/product-design/references/$ref"
   if [ -f "$rf" ] && [ -s "$rf" ]; then
     ok "references/$ref presente e não-vazio"
@@ -68,6 +68,14 @@ if [ -f "$cmd_md" ]; then
   fi
 else
   fail "commands/product-design.md ausente"
+fi
+
+# 5. wrapper do lint do DESIGN.md presente e executável
+dml="$plugin_root/skills/product-design/scripts/design-md-lint.sh"
+if [ -x "$dml" ]; then
+  ok "product-design: design-md-lint.sh executável"
+else
+  fail "product-design: scripts/design-md-lint.sh ausente ou não executável"
 fi
 
 # Resumo
