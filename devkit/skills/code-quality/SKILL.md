@@ -14,7 +14,7 @@ Auditoria de qualidade de código linguagem-agnóstica. Read-only por defeito.
 
 ## Parâmetros (passados pelo command ou inferidos do pedido)
 
-- `scope` — um ou mais de `dead-code|architecture|complexity|test-coverage`. Default: todos.
+- `scope` — um ou mais de `dead-code|architecture|complexity|test-coverage|modern-web`. Default: todos os quatro primeiros; `modern-web` entra por defeito só se houver frontend (ver passo 1) e é opcional (soft).
 - `ci` — modo CI. Ver `${CLAUDE_PLUGIN_ROOT}/shared/ci-mode.md`. Default: off.
 - `export-report` — gravar relatório. Ver `${CLAUDE_PLUGIN_ROOT}/shared/report-format.md`.
 
@@ -23,6 +23,11 @@ Auditoria de qualidade de código linguagem-agnóstica. Read-only por defeito.
 ### 1. Detectar stack e estrutura
 
 Identificar linguagens, frameworks e padrão arquitectural. Mapear a estrutura de directórios.
+
+Detectar também se há frontend, para o scope `modern-web`: `react`/`*.tsx`, `vue`/`*.vue`,
+`angular.json`, `svelte`, `solid-js`, `astro.config.*`, `next.config.*`, `nuxt.config.*`, ou
+`*.html`/`*.css` fora de `node_modules`. Sem frontend (só backend, CLI, infra), o scope
+`modern-web` não se aplica: dizê-lo no relatório numa linha e não correr nada.
 
 ### 2. Carregar regras do projecto
 
@@ -38,13 +43,14 @@ existir, prosseguir com o baseline universal.
 | `architecture` | `references/architecture.md` | Arquitectura, padrões, cross-feature |
 | `complexity` | `references/complexity-metrics.md` | Complexidade ciclomática, tamanho, duplicação |
 | `test-coverage` | `references/test-coverage.md` | Framework de testes + cobertura |
+| `modern-web` (só com frontend) | `references/modern-web.md` | Padrões web legados (`legacy-scan` do Modern Web Guidance, read-only, soft) |
 
 Lançar um agente por scope activo, em paralelo.
 
 ### 4. Scoring
 
 Score por dimensão e total conforme `${CLAUDE_PLUGIN_ROOT}/shared/scoring.md`.
-As dimensões são os scopes avaliados. (Esta skill passa a emitir scoring X.X/10 —
+As dimensões são os scopes avaliados; `modern-web` não entra no score total (é modernização, severidade info/média, nunca alta) e aparece como secção própria do relatório. (Esta skill passa a emitir scoring X.X/10 —
 o command original não o fazia.)
 
 ### 5. Relatório

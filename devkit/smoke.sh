@@ -124,6 +124,14 @@ for pr in tap-targets focus-order orphan-inputs page-globals contrast; do
   fi
 done
 
+# 12. code-quality: wrapper do legacy-scan (scope modern-web) presente e executável
+mws="$plugin_root/skills/code-quality/scripts/mwg-legacy-scan.sh"
+if [ -x "$mws" ]; then
+  ok "code-quality: mwg-legacy-scan.sh executável"
+else
+  fail "code-quality: scripts/mwg-legacy-scan.sh ausente ou não executável"
+fi
+
 echo
 echo "  passed=$PASSED  failed=$FAILED  warned=$WARNED"
 
