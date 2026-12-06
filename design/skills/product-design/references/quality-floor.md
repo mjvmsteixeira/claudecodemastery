@@ -1,6 +1,6 @@
 # Quality floor
 
-Aplicado antes de entregar, em ambos os modos. **Verificável**, não declarativo: cada item é
+Aplicado antes de entregar, nos modos mockup e system (no extract, o gate é o lint do `extract.md`). **Verificável**, não declarativo: cada item é
 uma verificação concreta, não uma afirmação.
 
 ## Checklist

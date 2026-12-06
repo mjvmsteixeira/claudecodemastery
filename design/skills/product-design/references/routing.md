@@ -27,7 +27,7 @@ Três modos. Decidir por esta ordem:
 
 Correr no arranque, antes do pipeline. Reportar o que se detetou em uma linha.
 
-### frontend-design (skill nativa) — soft em ambos os modos
+### frontend-design (skill nativa) — soft nos modos mockup e system
 
 A skill `frontend-design` é a fonte da direção estética. Tentar invocá-la via Skill tool.
 Se não estiver disponível no ambiente (não instalada), **não falhar**: avisar
