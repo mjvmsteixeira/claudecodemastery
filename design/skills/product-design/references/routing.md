@@ -77,7 +77,7 @@ GUARD="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/chrome-live
 
 Sem guard, ou sem Chrome com remote-debugging: dizer "chrome-live indisponível — fonte ao
 vivo não disponível" e propor a fonte código; nunca falhar. Só verbos read-only
-(`list`, `shot`, `snap`, `html`, `net`); `eval` e outros activos só com autorização
+(`list`, `html`, `snap`, `shot`); `eval` e outros activos só com autorização
 explícita do utilizador. A linha de dependências do arranque inclui
 `chrome-live: <caminho do guard | indisponível>` quando a fonte é ao vivo.
 

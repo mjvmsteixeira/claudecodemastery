@@ -16,8 +16,8 @@ anotada; o que não tem evidência não se preenche por plausibilidade.
 
   Sem guard ou sem Chrome com remote-debugging: dizer "chrome-live indisponível — fonte ao
   vivo não disponível" e propor a fonte código (caminho do repo). Não inventar a página.
-  Com guard: escolher o `targetId` do URL pedido, depois só verbos read-only:
-  `html <t>` para o markup e as `<link rel=stylesheet>`; `curl -s` **apenas** a essas
+  Com guard: escolher o `targetId` do URL pedido, depois só estes quatro verbos read-only:
+  `list`, `html`, `snap`, `shot`. Para o markup: `html <t>` para o markup e as `<link rel=stylesheet>`; `curl -s` **apenas** a essas
   stylesheets, tal como a página aberta as liga (domínios de terceiros que a página não liga
   ficam de fora); `shot <t>` para conferir cores e tipografia com o que se vê.
 - **CSS inline ou CSS-in-JS sem stylesheet** (o `html` não mostra as regras): declarar a
@@ -42,9 +42,13 @@ da stylesheet.
 Cinzentos e outros valores quase iguais são agrupados por papel (texto, fundo, borda), não
 copiados um a um.
 
-- Fundir quando ΔE < 2, ou quando a mesma propriedade se repete em ≥ 3 sítios com valores
-  próximos.
-- Um token por papel e grupo. Escolher o valor mais frequente; em empate, a mediana.
+- Fundir só valores do **mesmo papel** (texto, fundo ou borda) cuja diferença máxima por
+  canal RGB (0-255) seja ≤ 8 entre todos os membros do grupo. Valores de papéis diferentes
+  nunca se fundem. Ex.: `#F1F1F1` a `#F5F5F5` (diferença 4) fundem-se.
+- Um valor repetido em ≥ 3 sítios do mesmo papel conta como uma só variante (reforça a
+  contagem), mas só se funde com outros dentro do limite ≤ 8 acima.
+- Um token por papel e grupo. Escolher o valor mais frequente; em empate, o valor do meio
+  (ordenado por luminosidade, o da posição central).
 - Anotar a fusão na prosa: "5 variantes (#F1F1F1 a #F5F5F5, `styles.css:32-36`) fundidas num
   token". Nunca criar dezenas de tokens para variantes do mesmo papel.
 
@@ -54,6 +58,10 @@ Front matter YAML com `version: alpha` e `name`; depois, só os `##` que têm ev
 ordem: Overview, Colors, Typography, Layout, Elevation & Depth, Shapes, Motion, Voice &
 Content Strategy, Components, Do's and Don'ts.
 
+- Raio: um único raio observado vira `rounded.md`; com vários, ordenar por tamanho
+  (`sm`, `md`, `lg`, `xl`) e `full` para 9999px ou 50%.
+- Papéis de paleta não observados (`secondary`, `tertiary`, …) não se criam.
+- Componentes: `<componente>-<variante>`, p. ex. `button-primary` para o botão principal.
 - Nomes de token da spec: `primary`, `secondary`, `neutral`, `surface`, `on-surface`,
   `headline-lg`, `body-md`, `label-md`; raios `sm`, `md`, `lg`.
 - Referências `{colors.primary}` nos `components`.
@@ -63,25 +71,13 @@ Content Strategy, Components, Do's and Don'ts.
   Overview. Um `section` fora das cinco gera o aviso `unknown-omission` no lint 0.4.0.
 - Cada valor tem a sua origem na prosa da secção. Português europeu.
 
-## 5. Lint
+## 5. Destino (nunca sobrescrever)
 
-Resolver o wrapper como em `references/routing.md` (secção "DESIGN.md do projecto") e correr
-sobre o ficheiro **que vai ser entregue**:
+Decidir o ficheiro antes do lint, para o lint correr sobre o que vai ser entregue.
 
-```bash
-bash "$W" <ficheiro>
-```
-
-- exit 0: entregar; avisos listam-se no relatório.
-- exit 1: corrigir os erros e voltar a correr, no máximo 2 voltas; se persistirem, entregar
-  com os erros listados e dizer que o ficheiro não passa o lint.
-- exit 2 ou 3: entregar sem lint e dizer "lint do DESIGN.md não correu: <razão>".
-
-## 6. Destino (nunca sobrescrever)
-
-- Sem `DESIGN.md` no destino (por defeito, a raiz do directório de trabalho): escrever
-  `DESIGN.md`.
-- Com `DESIGN.md` existente: não tocar. Escrever `DESIGN.extracted.md` e mostrar o diff:
+- Sem `DESIGN.md` no destino (por defeito, a raiz do directório de trabalho): `DESIGN.md`.
+- Com `DESIGN.md` existente: não tocar. Escrever `DESIGN.extracted.md` e, depois do lint,
+  mostrar o diff:
 
   ```bash
   npx -y @google/design.md@0.4.0 diff DESIGN.md DESIGN.extracted.md
@@ -89,8 +85,24 @@ bash "$W" <ficheiro>
 
   Sem `npx` ou sem rede, dizê-lo e apontar os dois ficheiros. A decisão de substituir é do
   utilizador.
-- Relatório: fonte usada, ficheiro escrito, nº de tokens por categoria, fusões feitas,
-  lacunas e secções omitidas, resultado do lint.
+
+## 6. Lint
+
+Resolver o wrapper como em `references/routing.md` (secção "DESIGN.md do projecto") e correr
+sobre o ficheiro do passo 5:
+
+```bash
+bash "$W" <ficheiro>
+```
+
+- exit 0: entregar; avisos listam-se no relatório.
+- exit 1: corrigir os erros e voltar a correr, no máximo 2 voltas. Se persistirem, **nunca
+  entregar como `DESIGN.md`**: gravar como `DESIGN.extracted.md` (ou renomear para esse
+  nome), com a nota "não passa o lint" no topo da prosa e os erros listados, e reportar.
+- exit 2 ou 3: entregar sem lint e dizer "lint do DESIGN.md não correu: <razão>".
+
+Relatório: fonte usada, ficheiro escrito, nº de tokens por categoria, fusões feitas,
+lacunas e secções omitidas, resultado do lint.
 
 ## Onde procurar, por stack
 

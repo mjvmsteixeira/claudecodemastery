@@ -73,8 +73,7 @@ Procedimento completo em `references/extract.md`.
    indisponível, diz-se, e propõe-se o código).
 2. **Recolha e fusão** — por categoria da spec; quase-iguais fundidos por papel, com contagem.
 3. **Escrever** — pela ordem da spec; sem evidência → `omitted` com `reason`.
-4. **Lint** — `design-md-lint.sh`; erros → corrigir, no máximo 2 voltas.
-5. **Destino** — nunca sobrescrever um `DESIGN.md` existente: `DESIGN.extracted.md` + diff.
+4. **Destino e lint** — nunca sobrescrever um `DESIGN.md` existente (`DESIGN.extracted.md` + diff); lint no ficheiro a entregar; erros persistentes → só `DESIGN.extracted.md`, "não passa o lint".
 
 ## Dependências (degradação)
 
