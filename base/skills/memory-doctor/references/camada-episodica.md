@@ -29,6 +29,49 @@ Se nenhum wing corresponder ao projecto, **dizê-lo e reportar só a saúde glob
 
 **Regra dura:** `mempalace mine` tem **default `--mode projects`** (verificado no `--help` do CLI) — por omissão indexa **código**. A camada episódica exige **`--mode convos`** sempre. Mining em `projects` é sobreposição de corpus com a camada estrutural (colisão C3).
 
+### Regras duras dos transcritos
+
+Derivadas do código do pacote 3.12.0 (`sync.py`, `normalize.py`, `palace/mined.py`, `hooks_cli.py`) e de testes directos a 2026-12-06. Vêm de uma tarefa diária do doctor que perdeu drawers assim.
+
+**1. `mempalace sync --apply` apaga os drawers de transcritos que mudaram de pasta.** O `sync` é uma poda: remove drawers cujo ficheiro de origem foi apagado, movido ou ignorado. Arquivar uma conversa move o `.jsonl` para `<projecto>/archived/`. O ficheiro deixa de estar no caminho gravado, os vizinhos continuam na pasta e servem de testemunha, e o veredicto é `missing`, que é removido. A conversa existe, só mudou de sítio, e o palácio perde-a. Basta um `.git` ou `.gitignore` num antepassado de `~/.claude/projects/` (por exemplo `~/.claude/.git`) para os transcritos ficarem em âmbito sem ninguém os ter pedido.
+
+```bash
+# Sempre o ensaio primeiro, e ler o balde `missing` por origem:
+mempalace sync --wing <wing> --dry-run
+# Um `missing` cujo ficheiro existe em .../archived/ com o mesmo nome NÃO é lixo.
+```
+
+O `--apply` sobre wings de conversas não corre sem humano e não é uma acção desta skill.
+
+**2. Um transcrito com menos de 2 mensagens reconhecidas não se mina.** O parser de Claude Code devolve `None` abaixo de duas mensagens e o `normalize()` cai para o conteúdo cru: o `--mode convos` fatia o JSON e grava-o como drawers. Acontece com sessões abertas e fechadas sem conversa e com ficheiros só de bookkeeping (`type: system`). Um transcrito só com perguntas do utilizador, desde que sejam duas ou mais, normaliza bem; o critério é a contagem, e a falta de resposta sozinha não o dispara.
+
+```bash
+# Quantas mensagens o parser reconhece (user/assistant com texto):
+jq -c 'select(.type=="user" or .type=="assistant")' "$T" | wc -l    # < 2 → não minar
+```
+
+Sinal no palácio: drawers cujo texto começa por `{"type":`. São lixo de pesquisa; reportar com o `source_file`.
+
+**3. «Já foi minada?» responde-se pelo id da sessão, não pelo caminho.** A deduplicação do miner é por `source_file` (caminho absoluto) e mtime; os drawers não guardam id de sessão. O mesmo transcrito em `archived/` é, para o miner, um ficheiro novo. O id da sessão é o nome do ficheiro, e é por ele que se cruza:
+
+```bash
+# Sessões em disco (pasta do projecto E archived/) vs sessões com drawers.
+find ~/.claude/projects/<pasta> -maxdepth 2 -name '*.jsonl' -not -path '*/subagents/*' \
+  | sed 's|.*/||; s|\.jsonl$||' | sort -u > /tmp/disco.txt
+# Do lado do palácio: o basename de cada source_file distinto do wing.
+```
+
+Comparar por caminho dá dois erros de sinal contrário: conversas arquivadas contam como «por minar» (e são minadas em duplicado), e drawers de caminhos antigos contam como órfãos.
+
+**4. Uma recuperação mina no wing do projecto, o mesmo que o hook escolhe.** O `mempalace mine` usa por omissão o **nome da pasta** como wing. A pasta de um transcrito é a codificada (`-Users-eu-dev-foo`), e o default cria um wing que não é o do projecto. O hook usa `_project_wing`: o último segmento do `cwd` gravado no transcrito, normalizado. Passar sempre `--wing` explícito, com esse valor:
+
+```bash
+W=$(jq -r 'select(.cwd) | .cwd' "$T" | head -1 | xargs basename | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '_')
+mempalace mine "$DIR" --mode convos --wing "$W"
+```
+
+Nunca `sessions`: é o wing de último recurso do hook, e o `mempalace audit` assinala-o.
+
 ## Variáveis
 
 ```
@@ -58,17 +101,20 @@ mempalace --version
 curl -s "$PYPI_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])"
 ```
 
-Se houver desfasamento, **ler as notas de todas as releases em falta** e cruzar com os sintomas **antes** de qualquer investigação:
+Se houver desfasamento, **ler as notas de todas as releases em falta** e cruzar com os sintomas **antes** de qualquer investigação. As tags derivam-se da API e da versão instalada; uma lista escrita aqui envelhece (a anterior parava na v3.5.0 com o pacote já na 3.12.0):
 
 ```bash
-for tag in v3.3.6 v3.4.0 v3.4.1 v3.5.0; do
-  curl -s "https://api.github.com/repos/MemPalace/mempalace/releases/tags/$tag" | python3 -c "
-import sys,json,re
-b=json.load(sys.stdin).get('body') or ''
-for line in b.splitlines():
-    if re.search(r'fts5|integrity|corrupt|lock|rac(e|ing)|concurren|hnsw|sqlite|daemon|silent', line, re.I):
-        print(line.strip()[:200])"
-done
+INST=$(mempalace --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+curl -s "https://api.github.com/repos/MemPalace/mempalace/releases?per_page=30" | INST="$INST" python3 -c "
+import sys,json,re,os
+v=lambda s: tuple(int(x) for x in re.findall(r'\d+', s)[:3])
+inst=v(os.environ['INST'])
+for r in json.load(sys.stdin):
+    if v(r['tag_name']) <= inst: continue
+    print('──', r['tag_name'])
+    for line in (r.get('body') or '').splitlines():
+        if re.search(r'fts5|integrity|corrupt|lock|rac(e|ing)|concurren|hnsw|sqlite|daemon|silent|sync|prune', line, re.I):
+            print('  ', line.strip()[:200])"
 ```
 
 **Severidade: 🚨 STOP.** Se o sintoma observado aparecer num changelog **não instalado**, a acção é o **upgrade**, não a investigação. Um bug já corrigido a montante não se depura.
@@ -272,9 +318,11 @@ Sem isto, o palace emite `EmbedderIdentityUnknownWarning` e **um upgrade futuro 
 
 **O sinal é o intervalo entre recorrências, não a ocorrência.** Observado: 18/06 → 13/07 → 14/07 (<24h). O **colapso do intervalo** foi o que provou tratar-se de falha **sistemática**, não de incidente isolado.
 
-## Estado conhecido (2026-07-14 — o próximo doctor deve saber)
+## Estado observado numa máquina a 2026-07-14
 
-- Pacote instalado: **3.5.0**; embedder **fixado em `minilm`** (dim=384).
+**É um registo datado de uma instalação, e nada aqui se assume.** Versão, jobs e snapshots mudam; cada linha confirma-se na máquina antes de entrar num relatório. A 2026-12-06 a mesma máquina já tinha o pacote 3.12.0.
+
+- Pacote instalado à data: **3.5.0**; embedder **fixado em `minilm`** (dim=384).
 - `com.mjvmst.mempalace-fts5-canary` (15 min) → `~/.mempalace/fts5-canary.log`: regista o check FTS5 + PIDs vivos + nº de locks + mtime do DB. **É a prova pendente**: sem `CORRUPT` em 24-48h, confirma-se que o #1477 era a causa-raiz.
 - `com.mjvmst.mempalace-daemon` (launchd, KeepAlive) — activo, com `hooks.daemon=true`.
 - Snapshot pré-upgrade: `~/.mempalace/backups/palace-pre-350-20260714` (1,8G, validado).
@@ -313,6 +361,9 @@ Chamar (preferir MCP, fallback CLI):
 
 - `mempalace_status` → `total_drawers`, `wings`, `rooms`, `palace_path`
 - `mempalace repair-status` → divergência sqlite vs HNSW (drawers + closets)
+- **uma pesquisa real** (`mempalace search "<termo do projecto>" --results 2`) → devolve resultados ou erro?
+
+O `repair-status` não chega. Observado a 2026-12-06: `status: OK`, divergência de 59 em 558.966 «dentro da tolerância», e **todas** as pesquisas a falhar com `Failed to apply logs to the hnsw segment writer`. Um `Search error` é **CRIT** seja qual for o veredicto do `repair-status`, e vai para o relatório com a mensagem literal.
 
 Recolher:
 - Total de drawers
@@ -446,6 +497,7 @@ Acções possíveis:
 - `mempalace repair --mode max-seq-id` — fix cirúrgico (não rebuild)
 - `mempalace_reconnect` — refrescar MCP
 - `mempalace_kg_invalidate` — marcar triples obsoletos
+- `mempalace sync --apply` — **só** depois do `--dry-run` lido e de confirmar que nenhum `missing` é um transcrito arquivado (regra dura 1)
 - `sqlite3 "$PALACE_DIR"/chroma.sqlite3 'VACUUM;'` — compactar SQLite
 - `rm -rf "$PALACE_BACKUP"` — apagar backup obsoleto (apenas se idade > `BACKUP_AGE_CRIT`)
 

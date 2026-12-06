@@ -93,9 +93,9 @@ ls .graphify_learning.json .graphify_analysis.json .graphify_labels.json 2>/dev/
 
 ## C5 · Orçamento de tools — **WARN**
 
-A selecção de ferramentas degrada-se com a quantidade — é um custo real e mensurável, não teórico. O MemPalace sozinho expõe **30 tools MCP**. O `graphify-mcp` acrescentaria ~7.
+A selecção de ferramentas degrada-se com a quantidade — é um custo real e mensurável, não teórico. O número conta-se na sessão e nunca se assume: o MemPalace expunha 30 tools em 3.5.0 e **47** em 3.12.0 (medido a 2026-12-06), e um limiar pensado para 30 passou a disparar em todas as corridas sem que nada tivesse piorado.
 
-**Deteção:** contar as tools de memória disponíveis na sessão (`mempalace_*`, `graphify_*`). Comparar com `TOOL_BUDGET_WARN=35`.
+**Deteção:** contar as tools de memória disponíveis na sessão, somando **todos** os servidores de memória: `mempalace_*`, `graphify_*` e as «memórias não contratadas» que o fan-out listou. Comparar com `TOOL_BUDGET_WARN`. Reportar a contagem por servidor, para se ver de onde vem o peso.
 
 **Remediação:** consumir a camada estrutural por **CLI** (`graphify affected`, `explain`, `path`, `query` — derivar sempre de `graphify --help`, nunca fixar por versão) em vez de MCP. Seria incoerente esta skill medir o bloat e depois agravá-lo — por isso o `graphify-mcp` está fora de âmbito.
 
@@ -134,7 +134,36 @@ ls ~/.graphify/global-graph.json 2>/dev/null && graphify global list 2>/dev/null
 
 ---
 
-## Colisão adicional a vigiar (não é das 7, mas é dívida real)
+## C8 · Regra revogada ou alterada ainda viva no MemPalace — **WARN**
+
+A auto-memory guarda a versão **actual** de uma regra de trabalho e é carregada em todas as sessões. O MemPalace guarda as conversas onde a regra nasceu, incluindo as versões que entretanto foram corrigidas. Uma pesquisa no palácio devolve a versão antiga com o mesmo ar de autoridade, e o agente fica com duas instruções contraditórias sobre o mesmo assunto.
+
+**Entrada:** a lista de memórias que o agente da camada operacional devolveu (`nome · tipo · descrição · data`). Interessam as de tipo `feedback` e `project`, e todas as que tragam marcador de revogação.
+
+**Deteção.** Para cada memória em âmbito, pesquisar o palácio pelo assunto e ler o que vem:
+
+```bash
+# Uma pesquisa por memória, limitada aos wings do projecto e ao que é ANTERIOR à memória.
+mempalace search "<descrição da memória>" --wing <wing> --before <data da memória> --results 5
+```
+
+Há colisão quando um drawer afirma, sobre o mesmo assunto, o contrário do que a memória diz hoje. O juízo é de leitura e é do árbitro; por isso a evidência são **as duas frases citadas**, com o nome da memória e o id do drawer. Sem as duas citações não se reporta `detectada`.
+
+**Estados honestos desta colisão:**
+
+- `detectada` — com as duas citações.
+- `limpa (N memórias cruzadas)` — dizer sempre o N. Um «limpa» sem N não distingue «cruzei e não achei» de «não havia o que cruzar».
+- `não avaliável` — camada operacional ou episódica ausente, zero memórias em âmbito, nenhum wing resolvido para o projecto, ou **a pesquisa devolve erro**. Uma pesquisa que falha não é uma pesquisa sem resultados: reportar o erro tal como veio.
+
+**O marcador não chega.** Cruzar só as memórias marcadas `OBSOLETA`/`SUBSTITUÍDA` deixa quase tudo de fora: a prática é corrigir ou apagar a memória, sem a marcar (a 2026-12-06, 2 ficheiros com marcador em 68 pastas de memória). O marcador é um sinal forte quando existe; a deteção faz-se pelo assunto.
+
+**Precedência:** para «como devo trabalhar aqui» vale a auto-memory. O MemPalace continua a ser a fonte do **porquê**, e a versão antiga que lá está é história, não instrução.
+
+**Remediação:** nomear a memória e os drawers em conflito. Apagar ou anotar o drawer velho é decisão do utilizador (`mempalace_delete_drawer`, um a um). A skill não apaga drawers nem edita memórias.
+
+---
+
+## Colisão adicional a vigiar (não é das 8, mas é dívida real)
 
 **Divergência de versão** entre o CLI e o plugin em cache (ex.: MemPalace **CLI 3.5.0 vs plugin 3.3.3**). Não é colisão de âmbito, é **upgrade pendente** — reportar em INFO e nunca actualizar sem confirmação.
 

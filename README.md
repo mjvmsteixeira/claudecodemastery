@@ -32,7 +32,7 @@ O `/prumo-onboard` detecta o que falta, emite as linhas de install dos restantes
 
 **Auditar isolamento multi-tenant ou aprovar um release** → `/prumo-tenant-audit <cliente>` e `/prumo-release-gate <release>`. Ambos aplicam os controlos definidos em `secops/ctrl-w-inventario.md` e **param** se não o conseguirem ler, em vez de inventar critérios.
 
-**Perceber onde vive cada tipo de memória** → a skill `memory-doctor` audita as três camadas (conversas, estrutura de código, documentação), arbitra colisões entre elas e propõe uma regra única de encaminhamento.
+**Perceber onde vive cada tipo de memória** → a skill `memory-doctor` audita as quatro camadas (conversas, estrutura de código, documentação, auto-memory do Claude Code), arbitra colisões entre elas e propõe uma regra única de encaminhamento.
 
 ## Modo operacional
 

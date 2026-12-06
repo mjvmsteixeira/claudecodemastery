@@ -16,7 +16,7 @@ Plugin foundacional. 15 commands e 11 skills que assentam em convenções partil
 
 | Componente | Tipo | Domínio |
 |------------|------|---------|
-| **memory-doctor** | skill | Auditoria e governança do setup de memória em 3 camadas disjuntas (episódica/MemPalace, estrutural/Graphify, humana/docs). Inventaria e provisiona, arbitra colisões, propõe a regra de encaminhamento. Absorve o antigo `mempalace-doctor`. |
+| **memory-doctor** | skill | Auditoria e governança do setup de memória em 4 camadas disjuntas (episódica/MemPalace, estrutural/Graphify, humana/docs, operacional/auto-memory do Claude Code). Inventaria e provisiona, arbitra colisões, propõe a regra de encaminhamento. Absorve o antigo `mempalace-doctor`. |
 | **claude-deep-audit** | skill | Auditoria profunda Claude Code via 10 sub-agentes paralelos (CLAUDE.md, settings, skills, hooks, MCPs, memory, plugins, x-refs) |
 | **vault-toolkit** | 5 commands + skill + hook | `/vault-list`, `/vault-set`, `/vault-audit`, `/vault-backup`, `/vault-integrate` · skill thin que roteia intenções "segredos"→command · auto-unseal no SessionStart |
 | **prumo-vault-bootstrap** | command | `/prumo-vault-bootstrap [--plan\|--apply]` · provisiona infra Vault genérica idempotente (audit em `/vault/audit/audit.log`, kv-v2 em `secret/`, approle auth, transit, ssh engines). Refuse-and-redirect para `prumo-vault-kv-migrate` se detectar kv-v1 com dados. Valida `policies includes "root"` antes de qualquer escrita. **Novidade v0.3.0.** |

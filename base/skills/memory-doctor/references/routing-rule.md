@@ -9,7 +9,7 @@ O artefacto que resolve a colisão C1. Hoje **não existe em lado nenhum**: cada
 Delimitado por marcadores e versionado — reescrever é idempotente:
 
 ```markdown
-<!-- PRUMO_MEMORY_ROUTING_START v3 -->
+<!-- PRUMO_MEMORY_ROUTING_START v4 -->
 ## Memória — regra de encaminhamento
 
 As camadas de memória têm âmbitos disjuntos. Encaminha a pergunta pela camada certa:
@@ -23,10 +23,17 @@ As camadas de memória têm âmbitos disjuntos. Encaminha a pergunta pela camada
   · **`graphify query "<pergunta>"`** (travessia BFS a partir de uma pergunta).
 - **Conteúdo de um ficheiro específico** → **lê o ficheiro**. Não perguntes ao índice o que podes ler directamente.
 - **O que é oficial e citável** (runbooks, ADRs, legal) → **docs/**.
+- **Como trabalhar aqui** (preferências, correcções, ponteiros) → **auto-memory** do Claude Code,
+  já carregada na sessão. Guarda factos curtos; nunca transcrições nem código.
 
-Antes de confiar na camada estrutural, confirma a frescura: `built_at_commit` no `graph.json`
-tem de bater com o HEAD. Um grafo desactualizado responde com confiança a partir de estado
-velho — é pior que grafo nenhum. Custo de actualizar: `graphify update <path>`, segundos.
+Quando a auto-memory e uma conversa antiga no MemPalace divergem sobre a mesma regra, vale a
+auto-memory: é a versão actual. O MemPalace fica como o porquê e a história.
+
+Antes de confiar na camada estrutural, confirma a frescura: lê o commit em «Built from commit»
+no `graphify-out/GRAPH_REPORT.md` e vê se houve alterações a código desde então
+(`git diff --stat <commit>..HEAD`). Um commit só de documentação não reescreve o grafo. Um grafo
+desactualizado responde com confiança a partir de estado velho — é pior que grafo nenhum.
+Custo de actualizar: `graphify update <path>`, segundos.
 
 Nunca registes "o que funcionou" na camada estrutural (`graphify reflect`/`save-result`) —
 o episódico pertence ao MemPalace. Dois registos independentes produzem memória contraditória.
@@ -90,10 +97,11 @@ Esta regra **substitui** os mandatos que os instaladores escrevem. Antes de a ap
 
 ## Versionamento
 
-O marcador leva versão (`v2`). Se o bloco canónico mudar, subir a versão — o `--apply` reconhece o bloco antigo pelos marcadores e substitui-o, sem duplicar.
+O marcador leva versão (hoje `v4`). Se o bloco canónico mudar, subir a versão — o `--apply` reconhece o bloco antigo pelos marcadores e substitui-o, sem duplicar.
 
 **Histórico:**
 
+- `v4` (2026-12-06) — **acrescentou a auto-memory do Claude Code como quarta rota**, com a precedência sobre o MemPalace em caso de divergência (colisão C8). **Corrigiu a verificação de frescura:** o `v3` mandava ler `built_at_commit` no `graph.json` e exigia igualdade com o HEAD. Há projectos que bloqueiam a leitura do `graph.json`, e um commit só de documentação não reescreve o grafo, pelo que a igualdade dava falsos «desactualizado». Passa a ler «Built from commit» no `GRAPH_REPORT.md` e a olhar para o que mudou desde esse commit.
 - `v3` (2026-08-01) — **repôs `query` e `affected`, e corrigiu a afirmação que os removeu.** O `v2` declarava que esses verbos "não existem no Graphify actual (v0.9.18)". Verificado contra a **v0.9.32 instalada: existem ambos** (`query "<question>"` — BFS a partir de uma pergunta; `affected "X"` — travessia inversa dos nós impactados). O erro não era cosmético: o `affected` é a resposta directa a *"o que parte se eu mexer aqui?"*, a pergunta principal desta secção, e o `v2` encaminhava-a para `explain`/`path`, que respondem a outra coisa. Um `--apply` do `v2` sobre um `CLAUDE.md` correcto **regredia-o**. Acrescentada a verificação de frescura, que faltava.
 - `v2` (2026-07-17) — trocou os verbos de consulta com base numa leitura de versão que não foi confirmada contra o binário. Ver a lição abaixo.
 
