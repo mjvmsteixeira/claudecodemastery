@@ -1,6 +1,6 @@
 # prumo-design
 
-Plugin Claude Code · orquestrador de design do ecossistema prumo · v1.0.0
+Plugin Claude Code · orquestrador de design do ecossistema prumo · v1.1.0
 
 ---
 
@@ -14,6 +14,7 @@ Plugin Claude Code · orquestrador de design do ecossistema prumo · v1.0.0
 | skill `frontend-design` | direção estética (tokens, signature, anti-default) | ambos os modos (soft — degrada) |
 | tool `Artifact` + skill `artifact-design` | render de mockup visível/partilhável | mockup mode (soft — fallback HTML local) |
 | skill `design-sync` + tool `DesignSync` | design system num Claude Design project | system mode (**hard** — login claude.ai) |
+| `DESIGN.md` do projecto + lint | tokens fixos para o mockup | mockup mode (soft — sem ele, comportamento 1.0.0) |
 
 ---
 
@@ -65,7 +66,7 @@ concentra-se na orquestração, no render visual e na materialização de um des
 ```bash
 /plugin marketplace add mjvmsteixeira/claudecodemastery
 /plugin install prumo-design@prumo
-/plugin list                                  # verificar prumo-design v1.0.0
+/plugin list                                  # verificar prumo-design v1.1.0
 ```
 
 Se substitui um plugin anterior: `/plugin uninstall <anterior>@prumo` seguido de
@@ -73,4 +74,4 @@ Se substitui um plugin anterior: `/plugin uninstall <anterior>@prumo` seguido de
 
 ---
 
-© 2026 prumo · Uso interno · Versão 1.0.0
+© 2026 prumo · Uso interno · Versão 1.1.0

@@ -33,6 +33,7 @@ Uma surface designed, renderizada e visível.
    claros, pinar antes de continuar.
 2. **frontend-design** — invocar a skill nativa para obter o token plan + signature + a
    auto-crítica anti-default. Contrato em `references/native-handoffs.md` (→ frontend-design).
+   Se houver DESIGN.md, ver `references/native-handoffs.md` (→ frontend-design, com DESIGN.md).
    Se ausente, usar o fallback de plano mínimo (`references/quality-floor.md`), rotulado.
 3. **Build** — escrever o HTML self-contained derivado do plano. Todo o valor traça ao plano;
    nada de cores/tamanhos inventados aqui.
@@ -64,6 +65,8 @@ Um design system do produto: tokens + biblioteca de componentes, num Claude Desi
 ## Dependências (degradação)
 
 - `frontend-design`: soft — sem ela, plano mínimo rotulado.
+- `DESIGN.md` + lint (mockup mode): soft — sem DESIGN.md, comportamento inalterado; sem lint,
+  tokens do YAML e contraste à mão, dito no relatório. Detalhe em `references/routing.md`.
 - `Artifact` (login claude.ai): soft no mockup mode — sem login, HTML local.
 - `design-sync`/`DesignSync` (login + design scopes): hard no system mode — sem autorização,
   modo indisponível (`/design-login`). Detalhe na Fase 3.

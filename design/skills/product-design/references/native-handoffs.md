@@ -21,7 +21,17 @@ design-sync/DesignSync (system mode) está no fim, adicionada na Fase 3.
 - A auto-crítica anti-default: a `frontend-design` verifica se o plano cai num dos 3 looks
   AI-default e revê. Não avançar para o build sem essa passagem.
 
-**Fronteira:** o `product-design` NÃO propõe cores nem tamanhos. Recebe-os da
+**Com DESIGN.md (mockup mode, lint sem erros):**
+- Passar os tokens do DESIGN.md (`colors`, `typography`, `rounded`, `spacing`, `components`) como
+  **restrições fixas**, e o `## Overview` e `## Do's and Don'ts` como contexto.
+- Exigir de volta só: layout concept, signature e auto-crítica anti-default. Não pedir paleta
+  nem typefaces que o DESIGN.md já define.
+- Cores ou tipos propostos pela `frontend-design` que contrariem os tokens são **descartados**:
+  o DESIGN.md ganha, e o descarte fica no relatório.
+- Tokens que o DESIGN.md não define (ex.: sem `typography`) vêm da `frontend-design`,
+  rotulados no relatório "não definido no DESIGN.md".
+
+**Fronteira:** o `product-design` NÃO propõe cores nem tamanhos. Recebe-os do DESIGN.md ou da
 `frontend-design` e limita-se a verificar coerência no quality floor.
 
 ## → Artifact (tool nativa) — render de mockup visível

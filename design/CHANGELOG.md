@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.1.0 — 2026-12-06
+
+### Added
+
+- Modo mockup consome o `DESIGN.md` do projecto: tokens como restrições fixas para a `frontend-design`, lint com o wrapper `design-md-lint.sh` (soft, exit 0/1/2/3), e quality floor com contraste pelo lint nos pares de componentes. Com erros no lint, pára e pergunta; sem `DESIGN.md`, comportamento da 1.0.0.
+
 ## v1.0.0 — 2026-10-14
 
 **Alinhamento de versão com a release `prumo-2026.10.0`.** Sem mudanças funcionais neste plugin.
