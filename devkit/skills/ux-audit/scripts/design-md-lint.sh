@@ -32,7 +32,9 @@ command -v npx >/dev/null 2>&1 || indisponivel "npx não encontrado no PATH"
 err_file="$(mktemp)"
 trap 'rm -f "$err_file"' EXIT
 
-saida="$(npx -y "$DESIGN_MD_CLI" lint --format json "$ficheiro" 2>"$err_file")"
+# Timeout e retries limitados: com o registry inacessível o npm tentaria durante
+# minutos; aqui falha depressa e cai em "indisponível" (exit 3).
+saida="$(npm_config_fetch_timeout=15000 npm_config_fetch_retries=0 npx -y "$DESIGN_MD_CLI" lint --format json "$ficheiro" 2>"$err_file")"
 
 # "Correu" significa que o stdout da CLI tem .summary; o exit code sozinho não
 # distingue erros do lint de falhas do npx (ex.: sem rede).

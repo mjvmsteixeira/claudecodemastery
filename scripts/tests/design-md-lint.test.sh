@@ -69,12 +69,24 @@ caso6() {
   [ "$RC" -eq 0 ]
 }
 
+caso7() {
+  local bin="$TMP/bin7"
+  mkdir -p "$bin"
+  ln -s "$(command -v jq)" "$bin/jq"
+  printf '#!/bin/sh\necho "lixo que nao e json"\necho "primeira linha de erro" >&2\necho "npm ERR! network ENOTFOUND" >&2\nexit 1\n' > "$bin/npx"
+  chmod +x "$bin/npx"
+  OUT="$(env PATH="$bin:$PATH" bash "$WRAPPER" "$FIX/ok.md" 2>/dev/null)"; RC=$?
+  [ "$RC" -eq 3 ] \
+    && printf '%s' "$OUT" | jq -er '.unavailable' | grep -qF 'npm ERR! network ENOTFOUND'
+}
+
 check "ok.md: sem erros nem contraste" caso1
 check "low-contrast.md: contrast-ratio e section-order" caso2
 check "broken-ref.md: exit 1 e broken-ref" caso3
 check "ficheiro inexistente: exit 2 com o caminho" caso4
 check "sem npx: exit 3 com unavailable" caso5
 check "caminho com espaços: exit 0" caso6
+check "npx falha com saída não-JSON: exit 3 com razão do stderr" caso7
 
 echo "PASS $pass/$total"
 [ "$pass" -eq "$total" ]
