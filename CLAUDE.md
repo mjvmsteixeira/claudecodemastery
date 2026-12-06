@@ -63,7 +63,11 @@ Precedente já existente no plugin: `PRUMO_WAZUH_HOST`, `PRUMO_RAILS_DEPLOY_BASE
 
 ## .gitignore em whitelist-mode
 
-Ignora tudo (`/*`) e re-inclui só o whitelisted. **Ficheiro novo na raiz não é trackado** sem entrada `!`. `docs/` fica intencionalmente fora do git (specs/planos locais).
+Ignora tudo (`/*`) e re-inclui só o whitelisted. **Ficheiro novo na raiz não é trackado** sem entrada `!`. `docs/` fica intencionalmente fora do git (specs/planos locais), com uma excepção: `docs/decisions/`.
+
+## Registo de decisões
+
+**O registo de decisões deste repositório é `docs/decisions/`** (índice em `docs/decisions/README.md`), versionado. É aí que se procura «o que ficou decidido» e é aí que se regista uma decisão nova. O repositório é público: o que lá entra não identifica a organização de nenhuma instalação.
 
 ## Naming
 
