@@ -2,6 +2,10 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.3.2 — 2026-12-06
+
+**`memory-doctor`: o upgrade pinado do Graphify perde os extras.** `uv tool install graphifyy==<versão>` reinstala só o pacote base; os extras (`sql`, `terraform`) saem sem erro e a extracção dessas linguagens pára. A camada estrutural passa a mandar anotar os extras antes do upgrade e a repeti-los no comando.
+
 ## v1.3.1 — 2026-12-06
 
 **`memory-doctor`: dois erros na camada estrutural**, encontrados ao aplicar a remediação numa corrida real.
