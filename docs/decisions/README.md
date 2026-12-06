@@ -23,6 +23,7 @@ Este repositório é público. Antes de promover uma decisão, retirar o que ide
 |---|---|---|---|
 | 2026-10-14 | prumo-guard e guardrails do loop autónomo (D1–D15) | em vigor, com alterações | [2026-10-14-prumo-guard.md](2026-10-14-prumo-guard.md) |
 | 2026-12-06 | DESIGN.md como formato de identidade visual nos plugins devkit e design (D1–D5) | em vigor, com alterações | [2026-12-06-design-md.md](2026-12-06-design-md.md) |
+| 2026-12-06 | Verificação activa de acessibilidade no `ux-audit` do devkit (D1–D3) | em vigor | [2026-12-06-a11y-activo.md](2026-12-06-a11y-activo.md) |
 
 ## Por promover
 

@@ -43,6 +43,11 @@ Referência carregada pela skill `ux-audit` quando o scope inclui `a11y`.
 - Tab order lógica (sem `tabindex` positivo)
 - Custom widgets com keyboard handlers (Arrow keys em listbox, etc.)
 
+**Área de toque (WCAG 2.2):**
+- 2.5.8 (AA): alvos interactivos ≥ 24x24 px CSS; < 24 = falha. 2.5.5 (AAA): < 44x44 = aviso
+- Ligações inline no meio de texto estão excluídas
+- Medição real no DOM renderizado: passo 3c do `ux-audit` (sonda `tap-targets`, ver `references/a11y-activo.md`)
+
 **Contraste de cor:**
 - Texto normal: ratio ≥ 4.5:1
 - Texto large (≥18pt ou ≥14pt bold): ratio ≥ 3:1

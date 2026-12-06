@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.2.0 — 2026-12-06
+
+**Added:** `ux-audit` ganha o passo opt-in 3c "Verificação activa": cinco sondas de JS (`skills/ux-audit/probes/`: áreas de toque, ordem de foco por Tab, campos sem nome acessível, globais da página, contraste) corridas no DOM renderizado via `chrome-live`.
+
+- Só corre com o scope `a11y`, `chrome-live` disponível e "sim" explícito depois de ver que JS corre e em que tab. Usa `eval`/`evalraw` gateados; o guard não mudou. Em `prod` exige `PRUMO_CHROME_LIVE_ACTIVE=1`; bloqueio ou "não" → "verificação activa não corrida: <razão>".
+- Limiares: área de toque < 24 px = falha (2.5.8), < 44 = aviso; contraste 4.5:1 (3:1 texto grande). Contraste sobre gradiente/imagem devolve `indeterminado`, sem inventar ratio.
+- Máx. 50 items por sonda; o Tab pára ao fim de 40 passos ou ao repetir um elemento; iframes cross-origin ficam por verificar e o relatório di-lo.
+- Protocolo em `references/a11y-activo.md`; `references/wcag.md` ganha 2.5.8. `smoke.sh` verifica as 5 sondas. Decisão em `docs/decisions/2026-12-06-a11y-activo.md`.
+
 ## v1.1.0 — 2026-12-06
 
 **Added:** `ux-audit` lê o `DESIGN.md` do projecto (spec `google-labs-code/design.md`, `alpha`) e corre o lint `@google/design.md@0.4.0` através de `skills/ux-audit/scripts/design-md-lint.sh`. Dependência soft: sem `npx` ou rede o audit segue e o relatório diz que o lint não correu.
