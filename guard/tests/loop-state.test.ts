@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { parseRalphState } from '../hooks/loop-state.ts'
+import { parseRalphState } from '../hooks/loop-state'
 
 test('frontmatter completo', () => {
   const t = '---\nactive: true\niteration: 7\nmax_iterations: 20\ncompletion_promise: "DONE"\n---\nprompt'

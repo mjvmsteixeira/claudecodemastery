@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { cmd } from './start-stubs.ts'
+import { cmd } from './start-stubs'
 
 const TOKEN = 'hvs.' + 'A'.repeat(24)
 const TOKEN2 = 'hvs.' + 'B'.repeat(24)
@@ -86,7 +86,7 @@ test('o mesmo valor reaproveita a referência', async ($, on) => {
   const a = await $.prompt.submit(sub(`a ${TOKEN}`))
   const b = await $.prompt.submit(sub(`b ${TOKEN}`))
   expect(st.runs).toHaveLength(1)
-  expect(a.text.match(/→([^\]]+)\]/)![1]).toBe(b.text.match(/→([^\]]+)\]/)![1])
+  expect(a.text!.match(/→([^\]]+)\]/)![1]).toBe(b.text!.match(/→([^\]]+)\]/)![1])
 })
 
 test('no máximo 10 gravações por prompt; os seguintes ficam só redigidos', async ($, on) => {
@@ -94,8 +94,8 @@ test('no máximo 10 gravações por prompt; os seguintes ficam só redigidos', a
   const toks = Array.from({ length: 12 }, (_, i) => 'hvs.' + String.fromCharCode(65 + i).repeat(24))
   const r = await $.prompt.submit(sub(toks.join(' ')))
   expect(st.runs).toHaveLength(10)
-  expect(r.text.match(/→/g)).toHaveLength(10)
-  expect(r.text.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(2)
+  expect(r.text!.match(/→/g)).toHaveLength(10)
+  expect(r.text!.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(2)
   for (const t of toks) expect(r.text).not.toContain(t)
 })
 
@@ -181,7 +181,7 @@ test('PII ao lado de segredo gravado também dá toast', async ($, on) => {
 test('misto: uma gravação OK e outra falhada no mesmo prompt', async ($, on) => {
   const st = await setup($, on, { exit: n => (n === 1 ? 0 : 1) })
   const r = await $.prompt.submit(sub(`a ${TOKEN} b ${TOKEN2}`))
-  expect(r.text.match(/→/g)).toHaveLength(1)
+  expect(r.text!.match(/→/g)).toHaveLength(1)
   expect(r.text).toContain('[prumo:VAULT-TOKEN]')
   expect(st.toasts[0]).toContain('1 segredo(s) guardado(s)')
   expect(st.toasts[1]).toContain('1 segredo(s) redigido(s) mas não guardado(s)')
@@ -207,8 +207,8 @@ test('orçamento: cada gravação recebe o tempo que resta (mínimo 1 s) e esgot
   const toks = toksN(5)
   const r = await $.prompt.submit(sub(toks.join(' ')))
   expect(st.runs.map(x => x.timeoutMs)).toEqual([10000, 6000, 2000])
-  expect(r.text.match(/→/g)).toHaveLength(3)
-  expect(r.text.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(2)
+  expect(r.text!.match(/→/g)).toHaveLength(3)
+  expect(r.text!.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(2)
   expect(st.toasts).toContain('prumo-guard: 2 segredo(s) redigido(s) mas não guardado(s) no Vault (orçamento de tempo esgotado)')
   expect(r.context![0]).toContain('2 segredo(s) não foram guardados')
   for (const t of toks) expect(r.text).not.toContain(t)
@@ -226,7 +226,7 @@ test('primeira falha pára o ciclo: os restantes ficam redigidos sem referência
   const r = await $.prompt.submit(sub(toks.join(' ')))
   expect(st.runs).toHaveLength(1)
   expect(r.text).not.toContain('→')
-  expect(r.text.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(4)
+  expect(r.text!.match(/\[prumo:VAULT-TOKEN\]/g)).toHaveLength(4)
   expect(st.toasts.filter(t => t.includes('não guardado(s) no Vault (Vault inacessível'))).toEqual([
     'prumo-guard: 4 segredo(s) redigido(s) mas não guardado(s) no Vault (Vault inacessível ou sem permissão)',
   ])
@@ -283,8 +283,8 @@ test('eco no session.append: a ref gravada fica intacta com PII ligada; noutra s
   const nif = '2' + '45678905'
   await setup($, on, { cwd: '/p/' + nif })
   const r = await $.prompt.submit(sub(`o token é ${TOKEN}`))
-  const arrow = r.text.indexOf('→')
-  const marker = r.text.slice(r.text.lastIndexOf('[', arrow), r.text.indexOf(']', arrow) + 1)
+  const arrow = r.text!.indexOf('→')
+  const marker = r.text!.slice(r.text!.lastIndexOf('[', arrow), r.text!.indexOf(']', arrow) + 1)
   expect(marker).toContain('/' + nif + '/')
   const row = (text: string) =>
     ({

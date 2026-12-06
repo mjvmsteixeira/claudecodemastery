@@ -1,9 +1,9 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { approvalIdOf, sha256Hex } from '../hooks/approval-parse.ts'
-import { cmd } from './start-stubs.ts'
+import { approvalIdOf, sha256Hex } from '../hooks/approval-parse'
+import { cmd } from './start-stubs'
 import type { PrumoGuardApproval } from '../types'
-import { parseRulesFile } from '../hooks/rules.tsx'
+import { parseRulesFile } from '../hooks/rules'
 
 const H = 'a'.repeat(64)
 const LEVEL = { id: 'r-0123456789ab', kind: 'level', level: 'N1', createdAt: '2026-10-15T15:00:00.000Z' }
@@ -37,7 +37,7 @@ const valid = async <R extends { command: string }>(r: R) => ({ ...r, commandId:
 
 const PROJECT = '/p'
 const GATE = '/h/.claude/plugins/cache/prumo/prumo-secops/1.0.1/hooks/pre-tool-approval-gate.sh'
-const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 12 }, view: {} } } as const
+const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 80, scroll: { offset: 0, bodyRows: 12 }, view: {} } } as const
 const PANE = { plugin: 'prumo-guard', surface: 'terminal', component: 'Pane', props: { title: 'prumo · regras do projeto', isFocused: true, bodyColumns: 80, placement: 'inline', scroll: { offset: 0, bodyRows: 12 }, view: {} }, requestId: 'prumo-guard-rules' } as const
 const N1 = 'git push --force origin feature'
 const N1B = 'git push --force origin outra'

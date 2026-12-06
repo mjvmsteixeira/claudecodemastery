@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { PrumoGuardApproval, PrumoGuardPending } from '../types'
 import type { On } from 'claude-code'
-import { approvalIdOf } from '../hooks/approval-parse.ts'
+import { approvalIdOf } from '../hooks/approval-parse'
 
 // approval-id calculado como o gate o calcula (sha256 do comando normalizado).
 const ID = '7cf7abba379abe493f1e4eae5f615e5a8b295a0e9791c431a4be2f9b42cb40ed'
@@ -10,7 +10,7 @@ const OTHER = '99d1bcb64075fd96988ea63c4cb782b548a91c03119b14e637e4ffd476449808'
 const denial = (preview: string, id: string) => `[prumo-secops/approval-gate] Operação N1 detectada:\n  ${preview}\n\napproval-id: ${id}\n`
 const DENIAL = denial('git push --force origin feature', ID)
 const MOUNT = { plugin: 'prumo-guard', surface: 'terminal', component: 'Pane', props: { title: 'prumo · aprovação', isFocused: true, bodyColumns: 80, placement: 'inline', scroll: { offset: 0, bodyRows: 10 }, view: {} }, requestId: 'prumo-guard-approval' } as const
-const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as const
+const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as const
 
 type Seen = {
   writes: Array<{ path: string; text: string }>

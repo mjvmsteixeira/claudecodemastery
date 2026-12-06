@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { redactText, collectSecrets } from '../hooks/redact-patterns.ts'
-import * as Fase1 from './fixtures/redact-patterns-fase1.ts'
+import { redactText, collectSecrets } from '../hooks/redact-patterns'
+import * as Fase1 from './fixtures/redact-patterns-fase1'
 
 // Revisão final da fase 3: palavra-chave como valor, janela da prosa, marcador falso com ref e desempenho da URL.
 const O = { pii: false, internalIps: false, extra: [] }

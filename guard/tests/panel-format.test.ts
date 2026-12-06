@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { levelOf, bar, windowLabel, resetText, levelColor } from '../hooks/panel-format.ts'
+import { levelOf, bar, windowLabel, resetText, levelColor } from '../hooks/panel-format'
 
 test('levelOf: limiares warn 50 e crit 80', () => {
   const t = { warn: 50, crit: 80 }

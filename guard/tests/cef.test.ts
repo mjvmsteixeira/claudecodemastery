@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { cefLine, verdictOf } from '../hooks/cef.ts'
-import { cmd } from './start-stubs.ts'
+import { cefLine, verdictOf } from '../hooks/cef'
+import { cmd } from './start-stubs'
 
 test('veredictos', () => {
   expect(verdictOf({ text: 'ok' })).toEqual({ verdict: 'allow', hook: '' })

@@ -1,7 +1,7 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import { readMode } from './mode.ts'
-import { BRAKE_DEFAULT, LOOP_DEFAULT, PENDING_DEFAULT, RULES_DEFAULT } from './refs.ts'
+import { readMode } from './mode'
+import { BRAKE_DEFAULT, LOOP_DEFAULT, PENDING_DEFAULT, RULES_DEFAULT } from './refs'
 
 const redactOn = atom({ plugin: 'prumo-guard', key: 'redactOn' } as const, true)
 const loopRef = atom({ plugin: 'prumo-guard', key: 'loop' } as const, LOOP_DEFAULT)

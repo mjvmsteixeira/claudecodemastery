@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.4.2 — 2026-12-06
+
+**O mod volta a passar em `claude plugin validate --strict`** no Claude Code 2.1.337. Sem alteração de comportamento: os 597 testes são os mesmos e continuam verdes.
+
+- **Imports sem extensão:** o validador verifica os tipos com as opções da própria API, que não incluem `allowImportingTsExtensions`; os 105 imports terminados em `.ts`/`.tsx` davam um aviso cada. Passam a `./ficheiro`, e a opção sai do `tsconfig.json` para o `tsc` local apanhar o mesmo que o validador.
+- **`isCollapsed` nos testes da band:** a API passou a exigir essa prop no `AbovePrompt`; os alvos de `$.ui.mount` dos testes ganham `isCollapsed: false`.
+- **Tipos nos testes:** `text` do resultado de `prompt.submit` passou a opcional, e um par desestruturado ficou tipado.
+- **Por decidir, não bloqueia:** o validador nota que os hosts de rede não estão declarados e que falta um ícone. O único alcance de rede do mod é o envio CEF para o colector definido por `PRUMO_WAZUH_HOST`, que é configuração da instalação; uma lista vazia em `network.hosts` afirmaria que não há nenhum.
+
 ## v1.4.1 — 2026-10-29
 
 **Redação mais fiel e captura mais robusta.** Requer o prumo-base 1.2.0 para o ciclo completo (promoção e auditoria da inbox).

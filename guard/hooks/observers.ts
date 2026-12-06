@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
-import { auditSessionEnd, auditToolCall } from './audit-trail.ts'
-import { brakeMeasure, brakeToolCall, brakeTurnComplete, brakeTurnStart } from './brake.ts'
-import { panelAgentSpawn, panelMeasure, panelTurnComplete, panelTurnStart } from './panel.tsx'
+import { auditSessionEnd, auditToolCall } from './audit-trail'
+import { brakeMeasure, brakeToolCall, brakeTurnComplete, brakeTurnStart } from './brake'
+import { panelAgentSpawn, panelMeasure, panelTurnComplete, panelTurnStart } from './panel'
 
 // O validador aceita um único hook sem matcher por evento e módulo, e só segue o `$` por
 // funções nomeadas. Os eventos partilhados por várias funcionalidades entram aqui, num só hook

@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { emptyRepeat, trackCall, trackEdit, trackTest } from '../hooks/repeat.ts'
+import { emptyRepeat, trackCall, trackEdit, trackTest } from '../hooks/repeat'
 
 test('mesma chamada com o mesmo resultado N vezes dispara', () => {
   let s = emptyRepeat()

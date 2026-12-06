@@ -1,9 +1,9 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { stubStart } from './start-stubs.ts'
+import { stubStart } from './start-stubs'
 import type { PrumoGuardApproval, PrumoGuardPending } from '../types'
-import { approvalIdOf } from '../hooks/approval-parse.ts'
+import { approvalIdOf } from '../hooks/approval-parse'
 
 const gateDenial = (id: string, level = 'N2') => `[prumo-secops/approval-gate] Operação ${level} detectada:\n  x\n\napproval-id: ${id}\n`
 const TOOL = 'mcp__prumo-guard__run_with_secret'
@@ -19,7 +19,7 @@ const TMP = '/tmp/rws.T'
 const ISOLATED = { HOME: TMP, XDG_CONFIG_HOME: TMP, XDG_DATA_HOME: TMP }
 const FORGED = 'aprovação não reconhecida: o ficheiro não foi criado pelo diálogo do prumo-guard'
 const MOUNT = { plugin: 'prumo-guard', surface: 'terminal', component: 'Pane', props: { title: 'prumo · aprovação', isFocused: true, bodyColumns: 80, placement: 'inline', scroll: { offset: 0, bodyRows: 10 }, view: {} }, requestId: 'prumo-guard-approval' } as const
-const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as const
+const BAND = { plugin: 'prumo-guard', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as const
 
 const res = (exitCode: number, stdout = '', stderr = '') => ({
   value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false },

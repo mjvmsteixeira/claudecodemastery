@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { redactText } from '../hooks/redact-patterns.ts'
-import { positives, leaks, SECRETS_ONLY, V, W, STRIPE } from './coverage-cases.ts'
+import { redactText } from '../hooks/redact-patterns'
+import { positives, leaks, SECRETS_ONLY, V, W, STRIPE } from './coverage-cases'
 
 for (const p of positives) {
   test(`cobertura: caso ${p.n} é redigido`, () => {

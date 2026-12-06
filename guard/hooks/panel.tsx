@@ -1,13 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, RenderChildren } from 'claude-code'
-import type { HookInput, HookNext, HookResult } from './hook-types.ts'
+import type { HookInput, HookNext, HookResult } from './hook-types'
 import type { PrumoGuardLoop } from '../types'
-import { loadConfig } from './config.ts'
-import { parseRalphState } from './loop-state.ts'
-import { bar, levelColor, levelOf, resetText, windowLabel } from './panel-format.ts'
-import { AGENTS_DEFAULT, BRAKE_DEFAULT, LOOP_DEFAULT, PHASE_DEFAULT, TESTS_DEFAULT, USAGE_DEFAULT } from './refs.ts'
-import { refreshStatus } from './status.ts'
-import { isTestCommand, parseTestSummary } from './test-summary.ts'
+import { loadConfig } from './config'
+import { parseRalphState } from './loop-state'
+import { bar, levelColor, levelOf, resetText, windowLabel } from './panel-format'
+import { AGENTS_DEFAULT, BRAKE_DEFAULT, LOOP_DEFAULT, PHASE_DEFAULT, TESTS_DEFAULT, USAGE_DEFAULT } from './refs'
+import { refreshStatus } from './status'
+import { isTestCommand, parseTestSummary } from './test-summary'
 
 const loopRef = atom({ plugin: 'prumo-guard', key: 'loop' } as const, LOOP_DEFAULT)
 const phaseRef = atom({ plugin: 'prumo-guard', key: 'phase' } as const, PHASE_DEFAULT)
