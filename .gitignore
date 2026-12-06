@@ -1,5 +1,5 @@
 # ============================================================
-# WHITELIST MODE — só o marketplace e os quatro plugins prumo (base, secops, devkit, design).
+# WHITELIST MODE — só o marketplace, os plugins prumo e o registo de decisões (docs/decisions/).
 # Tudo o resto fica IGNORADO por defeito.
 # ============================================================
 
@@ -22,6 +22,11 @@
 !guard/
 !scripts/
 !.github/
+
+# 2b. docs/ fica local; só o registo de decisões é versionado
+!/docs/
+/docs/*
+!/docs/decisions/
 
 # 3. Detritos ignorados em qualquer subpasta
 **/.DS_Store
