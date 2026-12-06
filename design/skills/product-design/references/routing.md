@@ -38,7 +38,7 @@ distintivo") e seguir com o fallback da Task 3 (plano mínimo, claramente rotula
 
 Só no mockup mode. Descobrir: `DESIGN.md` na raiz do projecto; senão
 `find . -maxdepth 4 -name DESIGN.md -not -path '*/node_modules/*'`. Com vários (monorepo), usar o
-da raiz; sem raiz, listar os encontrados e usar o mais próximo do scope do brief. Dizer qual foi
+da raiz; sem raiz, listar os encontrados e usar o mais próximo do directório de trabalho; se empatar, perguntar. Dizer qual foi
 usado. Se existir, correr o lint (read-only — o `product-design` nunca escreve nem corrige o
 `DESIGN.md`):
 

@@ -11,7 +11,7 @@ anotada; o que não tem evidência não se preenche por plausibilidade.
 
   ```bash
   GUARD="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/chrome-live/scripts/cdp-guard.sh' 2>/dev/null | sort -V | tail -1)"
-  [ -n "$GUARD" ] && bash "$GUARD" list
+  [ -n "$GUARD" ] && bash "$GUARD" list || echo "chrome-live indisponível"
   ```
 
   Se o URL pedido não está aberto em nenhuma tab, pedir ao utilizador que o abra; nunca usar
@@ -104,8 +104,8 @@ bash "${W:-design-md-lint.sh-não-encontrado}" <ficheiro>
 
 - exit 0: entregar; avisos listam-se no relatório.
 - exit 1: corrigir os erros e voltar a correr, no máximo 2 voltas. Se persistirem, **nunca
-  entregar como `DESIGN.md`**: gravar como `DESIGN.extracted.md` (ou renomear para esse
-  nome; se já existir, aplica-se a regra do passo 5), com a nota "não passa o lint" no topo da prosa e os erros listados, e reportar.
+  entregar como `DESIGN.md`**: gravar como `DESIGN.extracted.md` — no modo system,
+  `DESIGN.proposed.md` — (ou renomear para esse nome; se já existir, aplica-se a regra do passo 5), com a nota "não passa o lint" no topo da prosa e os erros listados, e reportar.
 - exit 2 ou 3: entregar sem lint e dizer "lint do DESIGN.md não correu: <razão>".
 
 Relatório: fonte usada, ficheiro escrito, nº de tokens por categoria, fusões feitas,
