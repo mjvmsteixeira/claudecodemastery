@@ -83,7 +83,7 @@ variants-identical/iterations). Reportar o delta ao utilizador, não um "feito" 
 que quality floor por componente). A mecânica de upload/diff/registo é da `design-sync`.
 
 **Sem autorização:** `DESIGN.md` local com os tokens da `frontend-design`, conforme a spec
-(`references/extract.md` passos 4–6 para ordem, destino sem sobrescrever e lint), componentes só
+(`references/extract.md` passos 4–6 para ordem, destino e lint; com `DESIGN.md` existente, escreve `DESIGN.proposed.md`, nunca o sobrescreve), componentes só
 como tokens em `## Components`, rótulo "sem Claude Design project — DESIGN.md local" e
 `/design-login` para a biblioteca de componentes.
 

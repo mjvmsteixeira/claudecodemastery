@@ -70,7 +70,8 @@ Depois dos passos 1–2 (brief + `frontend-design`), em vez dos passos 3–5:
 - Escrever o plano de tokens como `DESIGN.md` conforme a spec (ordem de secções, YAML com
   `version: alpha`, regras de `omitted`, de destino e de lint de `references/extract.md`
   passos 4–6; a regra "só valores observados" não se aplica: cada token traça ao plano da
-  `frontend-design`). Nunca sobrescrever um `DESIGN.md` existente (`DESIGN.extracted.md` + diff).
+  `frontend-design`). Nunca sobrescrever um `DESIGN.md` existente: escrever `DESIGN.proposed.md` + diff
+  (resto em `extract.md` passo 5).
 - Componentes: só em `## Components` e `components:` com referências a tokens; sem HTML de
   componentes nesta fase.
 - Reportar: "sem Claude Design project — DESIGN.md local; `/design-login` para a biblioteca de
@@ -86,7 +87,7 @@ Procedimento completo em `references/extract.md`.
    indisponível, diz-se, e propõe-se o código).
 2. **Recolha e fusão** — por categoria da spec; quase-iguais fundidos por papel, com contagem.
 3. **Escrever** — pela ordem da spec; sem evidência → `omitted` com `reason`.
-4. **Destino e lint** — nunca sobrescrever um `DESIGN.md` existente (`DESIGN.extracted.md` + diff); lint no ficheiro a entregar; erros persistentes → só `DESIGN.extracted.md`, "não passa o lint".
+4. **Destino e lint** — nunca sobrescrever um `DESIGN.md` existente (`DESIGN.extracted.md` + diff); lint no ficheiro a entregar; erros persistentes → só `DESIGN.extracted.md` (se já existir, passo 5 de `extract.md`), "não passa o lint".
 
 ## Dependências (degradação)
 

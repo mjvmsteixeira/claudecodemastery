@@ -14,6 +14,9 @@ anotada; o que não tem evidência não se preenche por plausibilidade.
   [ -n "$GUARD" ] && bash "$GUARD" list
   ```
 
+  Se o URL pedido não está aberto em nenhuma tab, pedir ao utilizador que o abra; nunca usar
+  `open`/`nav` (verbos activos) para isso.
+
   Sem guard ou sem Chrome com remote-debugging: dizer "chrome-live indisponível — fonte ao
   vivo não disponível" e propor a fonte código (caminho do repo). Não inventar a página.
   Com guard: escolher o `targetId` do URL pedido, depois só estes quatro verbos read-only:
@@ -33,7 +36,9 @@ da stylesheet.
 - **Cores**: paleta, papéis (texto, fundo, borda, acento), estados de erro/sucesso.
 - **Tipografia**: famílias, tamanhos, pesos, `line-height`, `letter-spacing`.
 - **Espaçamento e layout**: escala, larguras máximas, grelha.
-- **Raios** (`rounded`), **sombras** (elevação), **transições** (motion).
+- **Raios** (`rounded`), **sombras** (elevação), **transições** (motion). Com o lint 0.4.0, o
+  Motion escreve-se só como prosa na secção "Motion" (sem bloco `motion:` no YAML, que gera
+  `token-like-ignored`), coerente com a regra de `omitted` do passo 4.
 - **Componentes**: botão, input, cartão; só as propriedades que a spec admite
   (`backgroundColor`, `textColor`, `typography`, `rounded`, `padding`, `size`, `height`, `width`).
 
@@ -45,11 +50,11 @@ copiados um a um.
 - Fundir só valores do **mesmo papel** (texto, fundo ou borda) cuja diferença máxima por
   canal RGB (0-255) seja ≤ 8 entre todos os membros do grupo. Valores de papéis diferentes
   nunca se fundem. Ex.: `#F1F1F1` a `#F5F5F5` (diferença 4) fundem-se.
-- Um valor repetido em ≥ 3 sítios do mesmo papel conta como uma só variante (reforça a
-  contagem), mas só se funde com outros dentro do limite ≤ 8 acima.
+- Um valor repetido em ≥ 3 sítios do mesmo papel reforça a contagem desse valor dentro do
+  grupo (para escolher o mais frequente); nunca alarga o limite de diferença RGB ≤ 8.
 - Um token por papel e grupo. Escolher o valor mais frequente; em empate, o valor do meio
   (ordenado por luminosidade, o da posição central).
-- Anotar a fusão na prosa: "5 variantes (#F1F1F1 a #F5F5F5, `styles.css:32-36`) fundidas num
+- Anotar a fusão na prosa: "5 variantes (#F1F1F1 a #F5F5F5, `styles.css:31-35`) fundidas num
   token". Nunca criar dezenas de tokens para variantes do mesmo papel.
 
 ## 4. Escrever pela ordem da spec
@@ -76,8 +81,10 @@ Content Strategy, Components, Do's and Don'ts.
 Decidir o ficheiro antes do lint, para o lint correr sobre o que vai ser entregue.
 
 - Sem `DESIGN.md` no destino (por defeito, a raiz do directório de trabalho): `DESIGN.md`.
-- Com `DESIGN.md` existente: não tocar. Escrever `DESIGN.extracted.md` e, depois do lint,
-  mostrar o diff:
+- Com `DESIGN.md` existente: não tocar. Escrever `DESIGN.extracted.md` (no modo system, com
+  tokens da `frontend-design`, `DESIGN.proposed.md`) e, depois do lint, mostrar o diff. Se esse
+  ficheiro já existir (pode ter edições do utilizador), perguntar antes de sobrescrever ou
+  escrever `DESIGN.extracted.<AAAA-MM-DD>.md`; nunca sobrescrever em silêncio:
 
   ```bash
   npx -y @google/design.md@0.4.0 diff DESIGN.md DESIGN.extracted.md
@@ -92,13 +99,13 @@ Resolver o wrapper como em `references/routing.md` (secção "DESIGN.md do proje
 sobre o ficheiro do passo 5:
 
 ```bash
-bash "$W" <ficheiro>
+bash "${W:-design-md-lint.sh-não-encontrado}" <ficheiro>
 ```
 
 - exit 0: entregar; avisos listam-se no relatório.
 - exit 1: corrigir os erros e voltar a correr, no máximo 2 voltas. Se persistirem, **nunca
   entregar como `DESIGN.md`**: gravar como `DESIGN.extracted.md` (ou renomear para esse
-  nome), com a nota "não passa o lint" no topo da prosa e os erros listados, e reportar.
+  nome; se já existir, aplica-se a regra do passo 5), com a nota "não passa o lint" no topo da prosa e os erros listados, e reportar.
 - exit 2 ou 3: entregar sem lint e dizer "lint do DESIGN.md não correu: <razão>".
 
 Relatório: fonte usada, ficheiro escrito, nº de tokens por categoria, fusões feitas,

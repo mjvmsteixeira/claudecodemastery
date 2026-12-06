@@ -45,7 +45,7 @@ usado. Se existir, correr o lint (read-only — o `product-design` nunca escreve
 ```bash
 W="${CLAUDE_PLUGIN_ROOT:-}/skills/product-design/scripts/design-md-lint.sh"
 [ -f "$W" ] || W="$(find ~/.claude/plugins/cache -path '*/prumo-design/*/skills/product-design/scripts/design-md-lint.sh' 2>/dev/null | sort -V | tail -1)"
-[ -n "$W" ] && bash "$W" <DESIGN.md>
+bash "${W:-design-md-lint.sh-não-encontrado}" <DESIGN.md>
 ```
 
 Wrapper não encontrado, ou qualquer exit diferente de 0/1/2, conta como exit 3.

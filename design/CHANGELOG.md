@@ -7,6 +7,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento
 ### Added
 
 - Modo extract: gera um `DESIGN.md` conforme a spec a partir de código ou de uma página aberta (`chrome-live`), só com valores observados e origem anotada; nunca sobrescreve um `DESIGN.md` existente (`DESIGN.extracted.md` + diff); lint antes da entrega.
+- Modo system (saída local) com `DESIGN.md` existente escreve `DESIGN.proposed.md` (tokens da `frontend-design`); o extract mantém `DESIGN.extracted.md`; nenhum dos dois sobrescreve um ficheiro já existente sem perguntar.
 
 ### Changed
 

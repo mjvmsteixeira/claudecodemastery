@@ -36,14 +36,14 @@ Se não houver framework de UI nem `*.html`, informar que o `ux-audit` não se a
 **DESIGN.md** ([spec `alpha`](https://github.com/google-labs-code/design.md/blob/main/docs/spec.md)).
 Descobrir: `DESIGN.md` na raiz do projecto; senão
 `find . -maxdepth 4 -name DESIGN.md -not -path '*/node_modules/*'`. Com vários (monorepo), usar o
-da raiz; sem raiz, listar os encontrados e usar o mais próximo do scope auditado. Dizer no
+da raiz; sem raiz, listar os encontrados e usar o mais próximo do directório auditado (o directório de trabalho); se empatar, perguntar. Dizer no
 relatório qual foi usado. Se existir, correr o lint (read-only — o `ux-audit` nunca escreve nem
 corrige o `DESIGN.md`):
 
 ```bash
 W="${CLAUDE_PLUGIN_ROOT:-}/skills/ux-audit/scripts/design-md-lint.sh"
 [ -f "$W" ] || W="$(find ~/.claude/plugins/cache -path '*/prumo-devkit/*/skills/ux-audit/scripts/design-md-lint.sh' 2>/dev/null | sort -V | tail -1)"
-[ -n "$W" ] && bash "$W" <DESIGN.md>
+bash "${W:-design-md-lint.sh-não-encontrado}" <DESIGN.md>
 ```
 
 Wrapper não encontrado, ou qualquer exit diferente de 0/1/2, conta como exit 3.

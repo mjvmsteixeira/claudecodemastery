@@ -24,7 +24,7 @@
     {
       "name": "prumo-design",
       "source": "./design",
-      "description": "Orquestrador de design — a skill product-design conduz a stack nativa do Claude (frontend-design + Artifact + design-sync) para produzir mockups visuais e design systems de produto, sem reimplementar regras de design. Três modos: mockup, system e extract. Standalone quanto a outros plugins prumo."
+      "description": "Orquestrador de design — a skill product-design conduz a stack nativa do Claude (frontend-design + Artifact + design-sync) para produzir mockups visuais e design systems de produto, sem reimplementar regras de design. Três modos: mockup, system e extract. Standalone quanto a outros plugins prumo, salvo o extract ao vivo, que usa o chrome-live do prumo-devkit como dependência opcional (soft)."
     },
     {
       "name": "prumo-guard",
