@@ -2,7 +2,9 @@
 
 Referência carregada pela skill `code-quality` quando o scope inclui `modern-web`. Dependência
 **soft** do [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance-src)
-(Apache-2.0), usado só em modo leitura.
+(Apache-2.0), usado só em modo leitura. Esse repositório é a fonte da CLI npm `modern-web-guidance`
+que o wrapper corre; o `GoogleChrome/modern-web-guidance` citado no README do `prumo-design` é o
+marketplace do plugin/skill para o Claude Code.
 
 ## Quando se aplica
 

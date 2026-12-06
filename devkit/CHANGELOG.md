@@ -12,6 +12,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento
 
 **Changed:** `shared/scoring.md` e `shared/ci-mode.md` passam a definir as secções informativas: fora do total, nunca movem o score nem o exit code (em `--ci`, chave própria no JSON, severidade info/média). A `SKILL.md` do `code-quality` referencia-os em vez de ter regra própria.
 
+**Changed:** os wrappers `mwg-legacy-scan.sh` e `design-md-lint.sh` correm o `npx` num directório temporário vazio e contra `registry.npmjs.org`, para que o `.npmrc` ou um bin local do projecto auditado não substituam a CLI fixada. No `ux-audit` 3c: o protocolo do Tab passa a um único ciclo bash que pára no primeiro bloqueio do guard, activa a emulação de foco e começa no início do documento; `focus-order` repõe o `tabindex` prévio do `<body>`; `tap-targets` compara medidas sem arredondar e devolve `type`, e um `fail` só é alta depois de afastadas as excepções do 2.5.8; "ciclo em" só é alta depois de confirmar que não é um diálogo que o Escape fecha.
+
 ## v1.2.0 — 2026-12-06
 
 **Added:** `ux-audit` ganha o passo opt-in 3c "Verificação activa": cinco sondas de JS (`skills/ux-audit/probes/`: áreas de toque, ordem de foco por Tab, campos sem nome acessível, globais da página, contraste) corridas no DOM renderizado via `chrome-live`.

@@ -29,11 +29,20 @@ indisponivel() {
 
 command -v npx >/dev/null 2>&1 || indisponivel "npx não encontrado no PATH"
 
+if [ -d "$alvo" ]; then
+  alvo_abs="$(cd "$alvo" && pwd)"
+else
+  alvo_abs="$(cd "$(dirname "$alvo")" && pwd)/$(basename "$alvo")"
+fi
+
+# O npx corre num directório vazio e contra o registry público: o .npmrc ou um bin local
+# do projecto auditado não podem substituir a CLI fixada.
 err_file="$(mktemp)"
-trap 'rm -f "$err_file"' EXIT
+vazio="$(mktemp -d)"
+trap 'rm -f "$err_file"; rm -rf "$vazio"' EXIT
 
 # Timeout e retries limitados: sem rede falha depressa e cai em "indisponível" (exit 3).
-saida="$(npm_config_fetch_timeout=15000 npm_config_fetch_retries=0 npx -y "$MWG_CLI" legacy-scan "$alvo" --json 2>"$err_file")"
+saida="$(cd "$vazio" && npm_config_registry=https://registry.npmjs.org/ npm_config_fetch_timeout=15000 npm_config_fetch_retries=0 npx -y "$MWG_CLI" legacy-scan "$alvo_abs" --json 2>"$err_file")"
 
 # "Correu" significa que o stdout tem a forma do scan (.totalFindings numérico e
 # .guides array) e não traz .error; o exit code sozinho não distingue falhas do npx.
