@@ -5,7 +5,8 @@
 # Saída (uma linha, exit 0):  <tipo><TAB><caminho absoluto><TAB><raiz do repositório>[<TAB><linha do CLAUDE.md>]   ou   nenhum
 # A quarta coluna só existe no tipo `declarado`: é a linha do CLAUDE.md que justificou o destino. O grep não sabe ler
 # prosa («sem backlog, ver X», «nunca em X» passam por declaração); quem escreve tem de mostrar essa linha e a raiz
-# ao utilizador antes de escrever. Tipos, por esta precedência (o primeiro que existir ganha):
+# ao utilizador antes de escrever. Se a linha passa de 240 bytes, a coluna é uma janela centrada na palavra-chave e
+# no caminho, com «...» onde corta e sem partir caracteres UTF-8. Tipos, por esta precedência (o primeiro que existir ganha):
 #   declarado      o que o CLAUDE.md da raiz nomear a seguir a «registo de decisões» ou «backlog»
 #   backlog        BACKLOG.md na raiz
 #   decisoes       docs/decisions/ (directório)
@@ -70,6 +71,7 @@ descobrir() {
     [ -n "$f" ] || return 1
     case "$f" in "$ROOT"/*) ;; *) return 2;; esac
     recusado "$(minusculas "${f#"$ROOT"/}")" && return 2
+    [ -e "$ROOT/CLAUDE.md" ] && [ "$f" -ef "$ROOT/CLAUDE.md" ] && return 2
     if [ -f "$f" ]; then case "$(minusculas "$f")" in *.md) ;; *) return 2;; esac
     elif [ ! -d "$f" ]; then return 3; fi
     if [ "$quer" = ficheiro ] && [ ! -f "$f" ]; then return 3; fi
@@ -88,8 +90,27 @@ descobrir() {
         if (index(g, "—") || index(g, "–")) return 0
         return 1
       }
+      # recorta a linha a 240 bytes à volta de [a, b], sem partir caracteres UTF-8, com «...» onde corta
+      function janela(L, a, b,   n, ctx, s, e, r) {
+        n = length(L)
+        if (n <= 240) r = L
+        else {
+          ctx = int((240 - (b - a)) / 2); if (ctx < 0) ctx = 0
+          s = a - ctx; e = b + ctx
+          if (s < 1) { e += 1 - s; s = 1 }
+          if (e > n) { s -= e - n; e = n; if (s < 1) s = 1 }
+          while (s < a && substr(L, s, 1) ~ /[\200-\277]/) s++
+          while (e < n && substr(L, e + 1, 1) ~ /[\200-\277]/) e--
+          r = substr(L, s, e - s + 1)
+          if (s > 1) r = "..." r
+          if (e < n) r = r "..."
+        }
+        sub(/^ +/, "", r); sub(/ +$/, "", r)
+        return r
+      }
       # "" não há declaração · "!" há, mas não é um caminho honrável · senão o candidato
-      function cand_de(rest,   i, r2, j, c, n, w, k, t, u, g) {
+      function cand_de(rest,   i, r2, j, c, n, w, k, t, u, g, cur, q) {
+        KE = 0; cur = 1
         i = index(rest, "`")
         if (i > 0) {
           if (!gap_ok(substr(rest, 1, i - 1))) return ""
@@ -97,14 +118,16 @@ descobrir() {
           if (!j) return "!"
           c = substr(r2, 1, j - 1)
           if (c == "" || c !~ /^[A-Za-z0-9_.\/-]+$/) return "!"
+          KE = i + j
           return c
         }
         n = split(rest, w, /[ \t]+/); g = ""
         for (k = 1; k <= n; k++) {
           t = w[k]; if (t == "") continue
+          q = index(substr(rest, cur), t); cur += q - 1 + length(t)
           if (t ~ /^\[/) return gap_ok(g " ") ? "!" : ""
           u = t; gsub(/^\*+|[*.,;:]+$/, "", u)
-          if (u ~ /^[A-Za-z0-9_.\/-]+$/ && (u ~ /\// || u ~ /\.md$/)) return gap_ok(g " ") ? u : ""
+          if (u ~ /^[A-Za-z0-9_.\/-]+$/ && (u ~ /\// || u ~ /\.md$/)) { KE = cur - 1; return gap_ok(g " ") ? u : "" }
           g = g " " t
         }
         return ""
@@ -122,7 +145,7 @@ descobrir() {
           b = index(rest, "<!--"); if (!b) { res = res rest; break }
           res = res substr(rest, 1, b - 1); rest = substr(rest, b + 4); incom = 1
         }
-        L = res
+        L = res; gsub(/[\001-\037\177]/, " ", L)
         if (L ~ /^[ \t]*$/) next
         q = L; sub(/^[ \t>]*/, "", q)
         if (q ~ /^(```|~~~)/) { fch = substr(q, 1, 1); match(q, /^(`+|~+)/); fl = RLENGTH; fence = 1; next }
@@ -134,15 +157,13 @@ descobrir() {
           pre = (p > 1) ? substr(L, p - 1, 1) : " "; pos2 = substr(L, p + len, 2)
           if (pre !~ /[A-Za-z0-9_.\/-]/ && pos2 !~ /^[A-Za-z0-9_\/-]/ && pos2 !~ /^\.[A-Za-z0-9]/ && crases(substr(L, 1, p - 1)) % 2 == 0) {
             c = cand_de(substr(L, p + len))
-            if (c != "") { nc++; if (nc == 1) { C = c; K = (tolower(substr(L, p, len)) == "backlog") ? "ficheiro" : "qualquer" } }
+            if (c != "") { nc++; if (nc == 1) { A = p; B = p + len - 1 + KE; C = c; K = (tolower(substr(L, p, len)) == "backlog") ? "ficheiro" : "qualquer" } }
           }
           off = off + RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
         }
         if (!nc) next
         if (nc > 1) { K = "ambiguo"; C = "-" }
-        out = L; gsub(/[\001-\037\177]/, " ", out); sub(/^ +/, "", out); sub(/ +$/, "", out)
-        if (length(out) > 240) out = substr(out, 1, 240) "..."
-        print K "\t" C "\t" out
+        print K "\t" C "\t" janela(L, A, B)
       }' "$ROOT/CLAUDE.md")"
     while IFS="$(printf '\t')" read -r kind cand linha; do
       [ -n "$kind" ] || continue

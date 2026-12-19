@@ -258,8 +258,6 @@ r="$(printf 'Sem backlog, ver `docs/plan.md`\n' > "$P/CLAUDE.md"; runc "$P")"
 esperar "saída declarado: tipo, caminho, raiz e linha" "$r" "declarado${TAB}$P/docs/plan.md${TAB}$P${TAB}Sem backlog, ver \`docs/plan.md\`"
 r="$(printf '\t**O backlog:**\t`docs/plan.md`  \r\n' > "$P/CLAUDE.md"; runc "$P")"
 esperar "a linha vai sem tabs, sem espaços nas pontas e sem CR" "$r" "declarado${TAB}$P/docs/plan.md${TAB}$P${TAB}**O backlog:** \`docs/plan.md\`"
-r="$(printf 'O backlog é `docs/plan.md` %s\n' "$(pad 300 x)" > "$P/CLAUDE.md"; runc "$P" | awk -F'\t' '{print length($4)}')"
-esperar "linha comprida cortada a 243 bytes" "$r" "243"
 rm "$P/CLAUDE.md"
 esperar "backlog por convenção: três colunas" "$(runc "$P")" "backlog${TAB}$P/BACKLOG.md${TAB}$P"
 novo; mkdir -p "$P/repo/.git"; : > "$P/repo/BACKLOG.md"
@@ -303,6 +301,40 @@ esperar "a mesma palavra-chave duas vezes: nenhum" "$(decl 'O backlog, o nosso b
 esperar "só uma tem caminho: aceite" "$(decl 'Sobre o registo de decisões: o backlog; ver `notas.md`')" "backlog${TAB}$P/BACKLOG.md"
 esperar "BACKLOG.md entre crases não conta como segunda palavra-chave" "$(decl 'O backlog é `BACKLOG.md`')" "declarado${TAB}$P/BACKLOG.md"
 esperar "BACKLOG.md sem crases não conta como segunda palavra-chave" "$(decl 'O backlog é BACKLOG.md.')" "declarado${TAB}$P/BACKLOG.md"
+
+# --- A janela da 4.ª coluna contém a palavra-chave e o caminho, e nunca parte um carácter
+novo; mkdir -p "$P/docs"; : > "$P/docs/plan.md"
+col4() { bash "$DEST" --cwd "$P" 2>/dev/null | cut -f4; }
+valido() { printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; }
+for amostra in "a:400:a:400" "é:130:é:130" "x:1:é:300" "é:300:x:1" "a:0:a:400" "a:400:a:0" "é:119:é:119"; do
+  IFS=: read -r c1 n1 c2 n2 <<EOT
+$amostra
+EOT
+  printf '%s O registo de decisões é `docs/plan.md` %s\n' "$(pad "$n1" "$c1")" "$(pad "$n2" "$c2")" > "$P/CLAUDE.md"
+  r="$(col4)"
+  case "$r" in *"registo de decisões é \`docs/plan.md\`"*) ok "janela ($amostra) contém palavra-chave e caminho";; *) bad "janela ($amostra) sem a declaração: $r";; esac
+  valido "$r" && ok "janela ($amostra) é UTF-8 válido" || bad "janela ($amostra) parte um carácter"
+  [ "$(printf '%s' "$r" | wc -c | tr -d ' ')" -le 246 ] && ok "janela ($amostra) cabe em 246 bytes" || bad "janela ($amostra) comprida: $(printf '%s' "$r" | wc -c)"
+done
+printf '%s O registo de decisões é `docs/plan.md` %s\n' "$(pad 400 a)" "$(pad 400 a)" > "$P/CLAUDE.md"; r="$(col4)"
+case "$r" in "..."*"..."*) [ "${r%...}" != "$r" ] && ok "corta dos dois lados: «...» no início e no fim" || bad "sem «...» no fim: $r";; *) bad "sem «...»: $r";; esac
+printf 'O registo de decisões é `docs/plan.md` %s\n' "$(pad 400 a)" > "$P/CLAUDE.md"; r="$(col4)"
+case "$r" in "O registo"*"...") ok "corta só à direita: sem «...» no início";; *) bad "início: $r";; esac
+printf '%s O registo de decisões é `docs/plan.md`\n' "$(pad 400 a)" > "$P/CLAUDE.md"; r="$(col4)"
+case "$r" in "..."*"plan.md\`") ok "corta só à esquerda: sem «...» no fim";; *) bad "fim: $r";; esac
+printf 'O registo de decisões é `docs/plan.md`\n' > "$P/CLAUDE.md"; r="$(col4)"
+esperar "linha curta vai inteira, sem «...»" "$r" 'O registo de decisões é `docs/plan.md`'
+printf '%s O registo de decisões é `docs/plan.md` %s\n' "$(pad 400 é)" "$(pad 400 é)" > "$P/CLAUDE.md"
+r="$(bash "$DEST" --cwd "$P" 2>/dev/null | cut -f4 | cut -c1-1000)"; valido "$r" && ok "a coluna passa por cut sem rebentar" || bad "cut"
+
+# --- Hardlink do CLAUDE.md não é destino: o inode decide, não o nome
+novo; : > "$P/BACKLOG.md"; printf 'Registo de decisões em `hl.md`\n' > "$P/CLAUDE.md"; ln "$P/CLAUDE.md" "$P/hl.md"
+esperar "hardlink do CLAUDE.md: nenhum" "$(run "$P")" "nenhum"
+rm "$P/hl.md"; : > "$P/hl.md"
+esperar "ficheiro com outro inode e o mesmo nome: aceite" "$(run "$P")" "declarado${TAB}$P/hl.md"
+novo; printf 'Registo de decisões em `hl.md`\n' > "$P/CLAUDE.md"; ln "$P/CLAUDE.md" "$P/hl.md"; ln -s hl.md "$P/sl.md"
+printf 'Registo de decisões em `sl.md`\n' > "$P/outro.txt"; ln -f "$P/CLAUDE.md" "$P/hl.md"
+esperar "hardlink sem mais nada no projecto: nenhum" "$(run "$P")" "nenhum"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
