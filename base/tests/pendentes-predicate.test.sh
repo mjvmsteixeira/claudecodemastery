@@ -6,7 +6,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../lib/pendentes-predicate.sh"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d)"; trap 'chmod -R u+rwx "$T" 2>/dev/null; rm -rf "$T"' EXIT   # chmod: um caso chmod 000 interrompido não deixa lixo não apagável
 T="$(cd "$T" && pwd -P)"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  ok   $1"; }
@@ -358,17 +358,41 @@ done
 # --- curl
 for o in -sf -sfL -fLI; do
   PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl $o http://e.com
-  [ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q $o http://e.com -s -m 7 " ] && ok "curl $o aceite, argv intacto" || bad "curl $o (rc=$RC err='$ERR')"
+  [ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q $o http://e.com -s -f -m 7 " ] && ok "curl $o aceite, argv intacto" || bad "curl $o (rc=$RC err='$ERR')"
 done
 PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl --connect-timeout 3 http://e.com
-[ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q --connect-timeout 3 http://e.com -s -m 7 " ] && ok "curl --connect-timeout N aceite" || bad "curl --connect-timeout (rc=$RC)"
+[ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q --connect-timeout 3 http://e.com -s -f -m 7 " ] && ok "curl --connect-timeout N aceite" || bad "curl --connect-timeout (rc=$RC)"
 for o in -sO -sfo -sm -sd -sfX; do run --meaning open-on-success -- curl $o http://e.com; recusado "curl cluster $o com letra fora da allowlist recusado"; done
 run --meaning open-on-success -- curl --connect-timeout abc http://e.com; recusado "curl --connect-timeout não numérico recusado"
 run --meaning open-on-success --timeout 3 -- curl "file://$T/existe"; esperar "curl só-leitura corre (file://)" aberto
+# I2: a grafia do spec (`curl -s -m 3`) não leva -f; o lançador força-o, e um 404 dá `indeterminado`, não um veredicto.
+# Controlo: o curl real, sem -f, sai com 0 num 404 (é o que dava `aberto` por causa de uma página de erro).
+if command -v python3 >/dev/null 2>&1; then
+  : >"$T/srv404.port"
+  python3 -u -c 'import runpy,http.server,sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s): s.send_response(404); s.end_headers()
+    def log_message(*a): pass
+d=http.server.HTTPServer(("127.0.0.1",0),H); print(d.server_port,flush=True); d.serve_forever()' >"$T/srv404.port" 2>/dev/null &
+  SRV=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/srv404.port" ] && break; sleep 0.3; done
+  PORT="$(head -1 "$T/srv404.port")"
+  if [ -n "$PORT" ]; then
+    curl -s -m 3 -o /dev/null "http://127.0.0.1:$PORT/x"; crc=$?
+    [ "$crc" = 0 ] && ok "controlo: curl -s sem -f sai com 0 num 404" || bad "controlo do 404 inválido (rc=$crc)"
+    run --meaning open-on-success --timeout 5 -- curl -s -m 3 "http://127.0.0.1:$PORT/x"
+    esperar "curl -s -m 3 (grafia do spec) num 404: indeterminado, o -f é forçado" indeterminado
+    run --meaning open-on-failure --timeout 5 -- curl -s -m 3 "http://127.0.0.1:$PORT/x"
+    esperar "curl num 404 com open-on-failure: também indeterminado" indeterminado
+  else
+    bad "servidor 404 local não arrancou"
+  fi
+  kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null
+fi
 # curl: os flags forçados chegam mesmo ao curl (curl falso no PATH regista o argv)
 PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl -m 999 http://e.com
 argv="$(tr '\n' ' ' <"$T/curl-argv")"
-case "$argv" in "-q -m 999 http://e.com -s -m 7 ") ok "curl: -q primeiro e -s -m <timeout> no fim, a vencer o -m do chamador" ;; *) bad "curl argv: '$argv'" ;; esac
+case "$argv" in "-q -m 999 http://e.com -s -f -m 7 ") ok "curl: -q primeiro e -s -f -m <timeout> no fim, a vencer o -m do chamador" ;; *) bad "curl argv: '$argv'" ;; esac
 PATH="$T/fakecurl:$PATH" run --meaning open-on-success -- curl; esperar "curl sem argumentos não rebenta (arrays vazios sob bash 3.2)" aberto
 for o in -o -O -T -d -F -K -w -X --output --remote-name --upload-file --data --json --libcurl --stderr --etag-save --config --outp -sS; do
   run --meaning open-on-success -- curl "$o" x http://e.com; recusado "curl $o fora da allowlist"
@@ -417,12 +441,24 @@ OUT="$(<"$T/o")"; ERR="$(<"$T/e")"
 { [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -ge 2 ] && [ "$SECONDS" -le 5 ]; } \
   && ok "-k 1: comando que ignora o TERM dá indeterminado, exit 0, dentro do prazo (${SECONDS}s)" \
   || bad "-k 1 (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
+# Fallback perl: o equivalente do -k 1. O script ignora ALRM e TERM (o SIG_IGN herda-se ao `sleep`), logo nem o
+# alarme nem o TERM o cortam; só um KILL passado 1 s o faz. Tecto externo de 20 s para uma regressão não pendurar a suite.
+printf '#!/bin/sh\ntrap "" ALRM TERM\nsleep 8\n' >"$T/proj/scripts/ignora-alrm.sh"; chmod +x "$T/proj/scripts/ignora-alrm.sh"
+SECONDS=0
+( cd "$SBX" && PENDENTES_PREDICATE_TIMEOUT_IMPL=perl "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/ignora-alrm.sh" >"$T/o" 2>"$T/e" ); RC=$?
+OUT="$(<"$T/o")"; ERR="$(<"$T/e")"
+{ [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -ge 2 ] && [ "$SECONDS" -le 5 ]; } \
+  && ok "fallback perl: um comando que ignora ALRM e TERM é cortado (KILL passado 1 s), indeterminado, exit 0 (${SECONDS}s)" \
+  || bad "perl com comando que ignora ALRM e TERM (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
 SECONDS=0
 ( cd "$SBX" && PENDENTES_PREDICATE_TIMEOUT_IMPL=perl "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/teimoso.sh" >"$T/o" 2>"$T/e" ); RC=$?
 OUT="$(<"$T/o")"
 { [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -le 5 ]; } \
-  && ok "fallback perl: o SIGALRM não é apanhado pelo trap de TERM, logo não precisa do -k (${SECONDS}s)" \
+  && ok "fallback perl: um comando que ignora só o TERM também é cortado (${SECONDS}s)" \
   || bad "perl com processo teimoso (rc=$RC out='$OUT' ${SECONDS}s)"
+# Os códigos de saída do comando atravessam o fallback perl (0, 1, 127 e sinal não são engolidos pelo fork)
+PENDENTES_PREDICATE_TIMEOUT_IMPL=perl run --meaning open-on-success -- test -e "$T/existe";     esperar "fallback perl: exit 0 -> aberto" aberto
+PENDENTES_PREDICATE_TIMEOUT_IMPL=perl run --meaning open-on-success -- test -e "$T/nao-existe"; esperar "fallback perl: exit 1 -> fechado" fechado
 # Sem mecanismo nenhum: exit 3 (dependência ausente), nunca um veredicto
 mkdir -p "$T/vazio"
 PENDENTES_PREDICATE_TIMEOUT_IMPL=perl PATH="$T/vazio" run --meaning open-on-success -- test -e "$T/existe"
@@ -444,6 +480,49 @@ run --meaning open-on-success --project-root "$T/proj" -- "$T/proj/scripts";    
 run --meaning open-on-success --project-root "$T/nao-existe" -- "$T/proj/scripts/ok.sh"; recusado "--project-root inexistente recusado"
 ( cd "$T/proj/scripts" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success --project-root "$T/proj" -- ok.sh >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
 [ "$(cat "$T/rc")" = 2 ] && ok ".sh sem barra (busca no PATH) recusado" || bad ".sh sem barra (rc=$(cat "$T/rc"))"
+
+# C1: a guarda «fora do projecto» só é segura com RAIZ não vazia (com RAIZ vazia o padrão vira /* e casa com tudo).
+# Os testes acima usam um root atravessável, onde a guarda é exercitada mas a precondição nunca. Aqui o root não é
+# atravessável (chmod 000): tem de recusar e o .sh de fora não pode ter corrido. As permissões repõem-se sempre.
+mkdir -p "$T/rootc1"
+printf '#!/bin/sh\n: >"%s/sent-c1"\n' "$T" >"$T/fora-c1.sh"; chmod +x "$T/fora-c1.sh"
+rm -f "$T/sent-c1"
+run --meaning open-on-success --project-root "$T/rootc1" -- "$T/fora-c1.sh"
+recusado "controlo C1: root atravessável, .sh de fora recusado" "fora do projecto"
+[ "$(sent sent-c1)" = nao ] && ok "controlo C1: sentinela ausente com root atravessável" || bad "controlo C1: sentinela criada"
+rm -f "$T/sent-c1"; chmod 000 "$T/rootc1"
+if [ -x "$T/rootc1" ]; then
+  ok "C1: sem restrição de permissões nesta conta (root?): caso não aplicável"
+else
+  run --meaning open-on-success --project-root "$T/rootc1" -- "$T/fora-c1.sh"
+  RC1=$RC; OUT1="$OUT"; ERR1="$ERR"
+  chmod 755 "$T/rootc1"
+  { [ "$RC1" = 2 ] && [ -z "$OUT1" ] && [ -n "$ERR1" ]; } && ok "C1: root não atravessável (chmod 000): .sh de fora recusado" || bad "C1 root 000 (rc=$RC1 out='$OUT1' err='$ERR1')"
+  [ "$(sent sent-c1)" = nao ] && ok "C1: root não atravessável: sentinela ausente, o .sh de fora não correu" || bad "C1: SENTINELA CRIADA, a guarda falhou aberta"
+fi
+chmod 755 "$T/rootc1" 2>/dev/null
+
+# I3: test -e não distingue «não existe» de «não consigo ver». Um pai sem x dá exit 1 com o ficheiro em disco;
+# isso é `indeterminado`, nunca `fechado`. Permissões repostas no fim.
+mkdir -p "$T/pai3" "$T/pai3/sub"; : >"$T/pai3/tok"; : >"$T/pai3/sub/tok"
+run --meaning open-on-success -- test -e "$T/pai3/tok";  esperar "I3 controlo: pai atravessável, ficheiro existe: aberto" aberto
+run --meaning open-on-success -- test -e "$T/pai3/nao";  esperar "I3 controlo: pai atravessável, ficheiro ausente: fechado (ausência real continua a ser fechado)" fechado
+run --meaning open-on-success -- '[' -e "$T/pai3/nao" ']'; esperar "I3 controlo: [ ] com pai atravessável e ficheiro ausente: fechado" fechado
+chmod 000 "$T/pai3"
+if [ -x "$T/pai3" ]; then
+  ok "I3: sem restrição de permissões nesta conta (root?): caso não aplicável"
+else
+  run --meaning open-on-success -- test -e "$T/pai3/tok";     R1="$OUT"
+  run --meaning open-on-failure -- test -e "$T/pai3/tok";     R2="$OUT"
+  run --meaning open-on-success -- test -e "$T/pai3/sub/tok"; R3="$OUT"
+  run --meaning open-on-success -- '[' -e "$T/pai3/tok" ']';  R4="$OUT"
+  chmod 755 "$T/pai3"
+  [ "$R1" = indeterminado ] && ok "I3: pai chmod 000, ficheiro existe: indeterminado (não fechado)" || bad "I3 pai 000 (out='$R1')"
+  [ "$R2" = indeterminado ] && ok "I3: pai chmod 000 com open-on-failure: indeterminado (não aberto)" || bad "I3 pai 000 open-on-failure (out='$R2')"
+  [ "$R3" = indeterminado ] && ok "I3: antepassado mais acima sem x: indeterminado" || bad "I3 antepassado 000 (out='$R3')"
+  [ "$R4" = indeterminado ] && ok "I3: o verbo [ tem o mesmo tratamento" || bad "I3 [ (out='$R4')"
+fi
+chmod 755 "$T/pai3" 2>/dev/null
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

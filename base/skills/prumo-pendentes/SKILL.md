@@ -27,15 +27,21 @@ Pipeline em cinco passos (numerados 1 a 3, 5 e 6): varrer, detectar, deduplicar 
 Os dois scripts vivem em `${CLAUDE_PLUGIN_ROOT}/lib/`. Os padrões de detecção vivem só em `references/deteccao.md` (fonte única; não os copiar).
 
 1. Guardar o projecto: `CWD="$(pwd -P)"`.
-2. Varrer e registar numa só passagem, com `pipefail` para que uma falha do scan não fique escondida pelo `append`:
+2. Varrer e registar numa só passagem, com `pipefail` para que uma falha do scan não fique escondida pelo `append`. O `tee` guarda o stdout do scan num ficheiro temporário (fora do projecto, apagado no fim) para contar K, os blocos reconhecidos, que o pipe de outro modo consumiria:
 
 ```bash
+T="$(mktemp "${TMPDIR:-/tmp}/pendentes-scan.XXXXXX")"
 ( set -o pipefail
   bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" \
+    | tee "$T" \
     | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" append --cwd "$CWD" )
+RC=$?
+K="$(wc -l < "$T" | tr -d ' ')"
+rm -f "$T"
+echo "exit=$RC K=$K"
 ```
 
-   O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
+   O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. K (linhas do stdout do scan) é outra coisa e é o que o relatório usa. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
    - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.
    - **1** (do `append`): o scan correu, mas há linhas recusadas (base64 inválido, bloco vazio, colisão de id). As restantes foram registadas; nomear as recusadas ao utilizador.
 3. Dizer onde fica o ledger: `bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" path --cwd "$CWD"`.

@@ -59,7 +59,7 @@ O detector foi calibrado contra um estilo de fecho de turno estável (listas de 
 
 ### Os três números e a sua fonte
 
-- **K, blocos:** o número de linhas do stdout de `pendentes-scan.sh`. **Nunca** o número que o `append` imprime: esse conta os itens *novos*, e numa segunda corrida é 0 num projecto saudável.
+- **K, blocos:** o número de linhas do stdout de `pendentes-scan.sh`. Na prática sai do `K=` que o bloco da `## Acção` do `SKILL.md` imprime, contado no ficheiro temporário do `tee` na mesma passagem que registou os blocos. **Nunca** o número que o `append` imprime: esse conta os itens *novos*, e numa segunda corrida é 0 num projecto saudável.
 - **M, mensagens:** o número de linhas de `pendentes-scan.sh --mensagens`.
 - **N, sessões:** as sessões distintas dessas linhas (primeira coluna).
 

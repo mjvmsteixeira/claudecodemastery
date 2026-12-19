@@ -29,10 +29,10 @@
 #     legítimo, um predicado que nomeie um objecto ainda não descarregado dá `indeterminado` em vez de o ir
 #     buscar — para um predicado read-only, não ir à rede é a resposta certa.
 #   curl: allowlist -s -f -I -L (também em cluster, se todas as letras forem destas) -m N --connect-timeout N e longas
-#     equivalentes; resto recusado; -q primeiro; força -s -m <timeout> no fim.
+#     equivalentes; resto recusado; -q primeiro; força -s -f -m <timeout> no fim (o -f para que um 404 seja `indeterminado` e não um veredicto).
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, qualquer $ e um ~ inicial (não há shell que os
 #     expanda: chegariam literais ao comando e um ficheiro existente daria `fechado`), e argv com mais de 12.
-# --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm. A descoberta de filtros corre
+# --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, um perl que faz TERM e, 1 s depois, KILL (como timeout -k 1). A descoberta de filtros corre
 #   sob o mesmo mecanismo — um include.path a apontar para um fifo pendura o git config para sempre — e o que ela
 #   gastar sai do prazo do comando, para que --timeout N seja o total e não N por etapa. Descoberta pendurada,
 #   git em falta ou config ilegível dão `indeterminado`, nunca um veredicto com filtros por neutralizar.
@@ -75,6 +75,7 @@ case "$TMO" in ''|*[!0-9]*) uso ;; esac
 
 NL=$'\n'; CR=$'\r'
 for a in "$@"; do
+  # shellcheck disable=SC2016 # aspas simples deliberadas: os padrões são os caracteres literais $( e ${
   case "$a" in
     *';'*|*'&'*|*'|'*|*'>'*|*'<'*|*'`'*|*'$('*|*'${'*|*"$NL"*|*"$CR"*)
       recusa "metacarácter de shell no argumento '$a'" ;;
@@ -96,7 +97,17 @@ com_prazo() {
   if [ -n "$TO" ]; then
     "$TO" -k 1 "$s" "$@" </dev/null
   else
-    "$PERL" -e 'alarm shift; exec {$ARGV[0]} @ARGV; exit($!{ENOENT} ? 127 : 126)' "$s" "$@" </dev/null
+    # Equivalente do `timeout -k 1`: no prazo, TERM ao grupo do filho; passado 1 s, KILL (que não se ignora).
+    # Um simples `alarm` + exec só entregava SIGALRM, e um comando que o ignore (ou o apanhe) pendurava o lançador.
+    # shellcheck disable=SC2016 # o programa perl vai em aspas simples de propósito
+    "$PERL" -e 'use POSIX (); $t = shift; $p = fork; defined $p or exit 126;
+      if (!$p) { setpgrp(0, 0); exec {$ARGV[0]} @ARGV; POSIX::_exit($!{ENOENT} ? 127 : 126) }
+      $SIG{ALRM} = sub { die "prazo\n" };
+      eval { alarm $t; waitpid($p, 0); alarm 0; 1 } or do {
+        kill "-TERM", $p;
+        eval { alarm 1; waitpid($p, 0); alarm 0; 1 } or do { kill "-KILL", $p; waitpid($p, 0) };
+        exit 124 };
+      $c = $?; exit($c & 127 ? 128 + ($c & 127) : $c >> 8)' "$s" "$@" </dev/null
   fi
 }
 
@@ -173,8 +184,11 @@ case "$VERBO" in
       esac
       REST+=("$a")
     done
-    # -q primeiro ignora ~/.curlrc; -s -m <timeout> vêm no fim para vencerem qualquer -m do chamador
-    CMD=(curl -q ${REST[@]+"${REST[@]}"} -s -m "$TMO") ;;
+    # -q primeiro ignora ~/.curlrc; -s -f -m <timeout> vêm no fim para vencerem qualquer -m do chamador.
+    # -f forçado (e não recusado): sem ele um 404 sai com 0 e dá `aberto`/`fechado` por causa de uma página de
+    # erro, e a grafia que o spec recomenda (`curl -s -m 3`) é a que o dispensa. Forçar corrige essa grafia em vez
+    # de a rejeitar; só HTTP >= 400 passa a dar exit 22 (`indeterminado`).
+    CMD=(curl -q ${REST[@]+"${REST[@]}"} -s -f -m "$TMO") ;;
   *.sh)
     [ -n "$ROOT" ] || recusa "$VERBO: .sh sem --project-root"
     case "$VERBO" in */*) ;; *) recusa "$VERBO: .sh sem caminho" ;; esac
@@ -183,7 +197,9 @@ case "$VERBO" in
     [ -L "$VERBO" ] && recusa "$VERBO: symlink"
     [ -f "$VERBO" ] || recusa "$VERBO: não é ficheiro regular"
     [ -x "$VERBO" ] || recusa "$VERBO: não é executável"
-    RAIZ="$(cd "$ROOT" && pwd -P)"
+    RAIZ="$(cd "$ROOT" 2>/dev/null && pwd -P)" || recusa "--project-root '$ROOT' ilegível"
+    # Precondição da comparação abaixo: com RAIZ vazia o padrão "$RAIZ"/* vira /* e casa com qualquer caminho.
+    [ -n "$RAIZ" ] || recusa "--project-root '$ROOT' não resolve para um caminho"
     DIR="$(cd "$(dirname "$VERBO")" 2>/dev/null && pwd -P)" || recusa "$VERBO: directório ilegível"
     RESOLVIDO="$DIR/$(basename "$VERBO")"
     case "$RESOLVIDO" in "$RAIZ"/*) ;; *) recusa "$VERBO: fora do projecto $RAIZ" ;; esac
@@ -195,6 +211,20 @@ esac
 RESTA=$((TMO - SECONDS)); [ "$RESTA" -ge 1 ] || RESTA=1
 exige_prazo
 com_prazo "$RESTA" "${CMD[@]}" >/dev/null 2>&1; rc=$?
+
+# test/[ : exit 1 também sai de um ficheiro que não se consegue ver (directório sem x). Isso não é «não existe».
+# Se algum antepassado do último caminho não é atravessável, o veredicto é `indeterminado`.
+if [ "$rc" -le 1 ] && { [ "$VERBO" = test ] || [ "$VERBO" = '[' ]; }; then
+  ULT=""
+  for a in ${ARGS[@]+"${ARGS[@]}"}; do [ "$a" = ']' ] || ULT="$a"; done
+  case "$ULT" in
+    */*)
+      case "$ULT" in /*) D="$ULT" ;; *) D="$PWD/$ULT" ;; esac
+      while D="${D%/*}"; [ -n "$D" ]; do
+        [ -x "$D" ] || { echo indeterminado; exit 0; }
+      done ;;
+  esac
+fi
 
 case "$rc" in
   0) [ "$MEANING" = open-on-success ] && echo aberto || echo fechado ;;
