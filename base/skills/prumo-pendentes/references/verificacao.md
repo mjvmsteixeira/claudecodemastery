@@ -24,7 +24,7 @@ Consequências práticas:
 
 O `meaning` diz qual código de saída significa «ainda aberto». Só 0 e 1 são respostas; qualquer outro código é `indeterminado`.
 
-Cada linha assume o caso que o leitor mais vai encontrar. Nos predicados git é «falta fazer aparecer isto». No `test -e` é o contrário: «isto não devia estar aí» (um segredo em claro, um ficheiro de estado antigo, um token em disco), porque é o pendente mais comum sobre ficheiros. **Se o pendente for o inverso («remover X», «apagar Y»), o `meaning` troca**: `open-on-failure` passa a `open-on-success` e vice-versa. Copiar a linha sem ler o pendente dá `fechado` com o termo ainda lá. Escolher o `meaning` é ler o pendente, não o comando.
+Cada linha assume o caso que o leitor mais vai encontrar. Nos predicados git é «falta fazer aparecer isto». No `test -e` é o contrário: «isto não devia estar aí» (um segredo em claro, um ficheiro de estado antigo, um token em disco), porque é o pendente mais comum sobre ficheiros. **Se o pendente for o inverso do caso da linha (num `git grep`, «remover X»; num `test -e`, «criar Y»), o `meaning` troca**: `open-on-failure` passa a `open-on-success` e vice-versa. Copiar a linha sem ler o pendente dá `fechado` com o termo ainda lá. Escolher o `meaning` é ler o pendente, não o comando.
 
 | Pergunta | Predicado | `meaning` (caso comum da linha) | Se o pendente for o inverso |
 |---|---|---|---|
