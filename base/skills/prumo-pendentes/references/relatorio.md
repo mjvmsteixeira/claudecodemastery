@@ -4,17 +4,49 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 
 ## Estrutura
 
-1. **Conclusão numa linha:** quantos abertos e o pior. Com K pequeno, a linha diz também «dos K blocos reconhecidos em N sessões» (ver «Recall fraco»).
-2. **Abertos:** verificados e ainda a existir, mais os `indeterminado`.
-3. **Resolvidos:** com a prova ao lado.
-4. **Só humanos:** sem predicado possível, ou `fechado` sem confiança alta.
-5. **Uma acção seguinte** concreta, executável em menos de dois minutos.
+1. **Conclusão numa linha:** quantos abertos e o pior. Com K pequeno, a linha diz também «dos K blocos reconhecidos em N sessões» (ver «Recall fraco»). Em `modo=incremental` o denominador é `ITENS`: «dos ITENS blocos no ledger».
+2. **O que mudou:** uma linha, logo a seguir à conclusão, com números do ledger (ver «Comparação entre corridas»). A conclusão não a substitui nem é substituída por ela.
+3. **Abertos:** verificados e ainda a existir, mais os `indeterminado`.
+4. **Caducados:** o prazo passou; uma pergunta só (ver «Caducados»).
+5. **Resolvidos:** com a prova ao lado.
+6. **Só humanos:** sem predicado possível, ou `fechado` sem confiança alta.
+7. **Uma acção seguinte** concreta, executável em menos de dois minutos.
 
-**Sem comparação entre corridas.** Nesta fase a triagem não é gravada: nada persiste veredictos entre corridas, por isso o relatório não diz «fecharam desde a última» nem «já não está aberto desde a corrida de X». Quem escrever isso inventa o que não mediu. A comparação chega na fase 3, que persiste a triagem.
+## Comparação entre corridas
+
+A triagem fica gravada no ledger (`SKILL.md`, passo 8), por isso há com que comparar. Os números saem de `pendentes-delta.sh`, que compara o `read` do ledger **antes** da varredura com o `read` **depois** de a triagem ser gravada. Nada se escreve de memória: um número que o `pendentes-delta.sh` não imprimiu não entra no relatório.
+
+**Conta blocos, não assuntos.** O ledger tem um item por bloco; o corpo do relatório agrupa por assunto. A linha comparativa diz «blocos» e nunca é misturada com a contagem de assuntos da conclusão.
+
+### Três situações
+
+| Situação | Como se reconhece | A linha diz |
+|---|---|---|
+| primeira corrida | `antes=0` | «Primeira corrida neste projecto: N sessões varridas, K blocos registados.» N e K saem da varredura completa (ver «Os três números»). |
+| corrida com anterior | `antes` maior que 0, `modo=incremental` | `mudou=1`: «Desde a corrida anterior: fecharam X, abriram Y (blocos novos), reabriram Z, caducaram W.» `mudou=0`: «Nada mudou desde a corrida anterior: ITENS blocos no ledger, A abertos.» |
+| ledger anterior sem estado de varredura | `antes` maior que 0, `modo=completa` | como a anterior, com a frase «as N sessões foram revarridas por inteiro: o ledger vinha de antes do estado incremental.» |
+
+«Fecharam» é `resolveram`, «abriram» é `novos`, «reabriram» é `reabriram`, «caducaram» é `caducaram`. Só se escrevem os que são maiores que 0; `descartaram` e `sairam` acrescentam-se do mesmo modo quando o são. Os totais por estado (`abertos`, `resolvidos`, `caducados`, `descartados`, `por_triar`) saem da mesma linha de `pendentes-delta.sh`.
+
+**O que o ledger não sabe, e por isso o relatório não diz:**
+
+- **Quando foi a corrida anterior.** O estado de varredura não tem data. Nunca «desde a corrida de 12 de Dezembro».
+- **O que a pessoa mudou à mão entre as corridas.** O instantâneo «antes» é o ledger como o encontrou, por isso um item descartado à mão já vem descartado e não conta como mudança.
+- **Desde quando um item está aberto.** O ledger tem a data da sessão de origem, não a data a que o item passou a aberto.
+
+Um `mudou=0` diz o que o ledger mostra, que é nada ter mudado **nos blocos registados**. Não diz que não há pendentes novos nas conversas: para isso vale a varredura (`K=0` em `modo=incremental` quer dizer «nada de novo», nunca «não há pendentes»).
+
+## Caducados
+
+Um item cujo enunciado traz um prazo que já passou fica `caducado`, com `- prazo: <data>` registado (`SKILL.md`, passo 7). Não é aberto, não é resolvido e não leva predicado: um prazo vencido ou já falhou ou já foi tratado, e a pergunta «ainda está por fazer?» está errada nos dois casos.
+
+Cada um traz o assunto, o prazo e **a mesma pergunta**: aconteceu ou foi tratado? Máximo 5 no corpo, o excesso por contagem («mais 4 caducados»). A resposta da pessoa decide o estado seguinte (`resolvido` com a prova, ou `descartado` com a razão); o relatório não decide por ela.
+
+> - Certificado do serviço X, prazo 19 de Agosto: aconteceu ou foi tratado?
 
 ## Limites por balde
 
-- **Abertos:** máximo 5 no corpo, por consequência (o que custa mais se ficar esquecido primeiro). O excesso diz-se por contagem («mais 4 abertos»). É o único balde que cresce sem fim, e aí a contagem informa. Os excedentes não ficam guardados em lado nenhum nesta fase (o ledger tem os blocos, não a triagem): a contagem é a única referência, e o relatório não promete que estão no ledger.
+- **Abertos:** máximo 5 no corpo, por consequência (o que custa mais se ficar esquecido primeiro). O excesso diz-se por contagem («mais 4 abertos»). É o único balde que cresce sem fim, e aí a contagem informa. Os excedentes ficam no ledger como `aberto` (a triagem é gravada), por isso a contagem não perde nada; o relatório não os lista.
 - **Resolvidos:** máximo 5 no corpo, cada um com prova. **O excesso nunca se conta como resolvido**: um «mais 4 resolvidos» sem prova viola a regra fundadora. Diz-se «há mais N fechados, sem prova apresentada aqui». A diferença face a Abertos não é haver ou não limite; é o que acontece ao que fica de fora.
 - **Só humanos:** nomeados um a um, nunca contados em bloco. Contá-los anula o propósito do balde.
 
@@ -59,7 +91,7 @@ O detector foi calibrado contra um estilo de fecho de turno estável (listas de 
 
 ### Os três números e a sua fonte
 
-- **K, blocos:** o número de linhas do stdout de `pendentes-scan.sh`. Na prática sai do `K=` que o bloco da `## Acção` do `SKILL.md` imprime, contado no ficheiro temporário do `tee` na mesma passagem que registou os blocos. **Nunca** o número que o `append` imprime: esse conta os itens *novos*, e numa segunda corrida é 0 num projecto saudável.
+- **K, blocos:** o número de linhas do stdout de `pendentes-scan.sh`. Na prática sai do `K=` que o bloco da `## Acção` do `SKILL.md` imprime, contado no ficheiro temporário do `tee` na mesma passagem que registou os blocos. **Nunca** o número que o `append` imprime: esse conta os itens *novos*, e numa segunda corrida é 0 num projecto saudável. **O que K quer dizer depende do `modo`** (ver «K depende do modo»).
 - **M, mensagens:** o número de linhas de `pendentes-scan.sh --mensagens`.
 - **N, sessões:** as sessões distintas dessas linhas (primeira coluna).
 
@@ -72,7 +104,22 @@ O detector foi calibrado contra um estilo de fecho de turno estável (listas de 
 
 Stdout vazio com exit 0 lê-se como «sem pendentes» e não é: ler sempre o stderr.
 
+### K depende do modo
+
+A `## Acção` imprime `modo` e `ITENS` ao lado de K, e é o `modo` que diz de onde vem o denominador. **Lê o `modo` antes de usar K.**
+
+| `modo` | o que K é | regra do recall fraco | denominador do relatório |
+|---|---|---|---|
+| `completa` | o inventário reconhecido nas N sessões | **aplica-se a K** | K |
+| `incremental` | o que o scan emitiu **nesta** corrida | **não se aplica** | `ITENS` |
+
+Em `modo=incremental`, `K=0` quer dizer «nada de novo». Numa corrida completa K foi 107 com 12 sessões; a seguinte deu `K=0` e o ledger continuava com 107 itens. Ler esse 0 como «Sem blocos nestas 12 sessões» seria dizer a quem tem 107 itens por tratar que não há pendentes: o zero confiante que esta secção existe para impedir.
+
+K em `modo=incremental` também **não é «o que há de novo» exacto**: uma sessão cujo hash, tamanho ou impressão do filtro não bate é reprocessada inteira, e o K inclui blocos antigos. A leitura segura é sempre `ITENS`. Os blocos novos, quando interessam, saem de `novos` em `pendentes-delta.sh`, que conta ids que não estavam no ledger.
+
 ### A regra
+
+**Só em `modo=completa`.** Em `modo=incremental` não se aplica nenhuma das quatro linhas abaixo: o relatório parte de `ITENS` e da comparação entre corridas. O único caso que se mantém é o primeiro (a pasta de transcrições não existir), que não depende de K.
 
 Com N sessões e K blocos:
 
@@ -85,7 +132,7 @@ O limiar (20 e N/10) é uma ordem de grandeza, não calibrada com dados de vári
 
 ### A conclusão leva a ressalva com K pequeno
 
-Quando K é pequeno (recall fraco, ou N de 1 a 19 com K = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
+Quando K é pequeno em `modo=completa` (recall fraco, ou N de 1 a 19 com K = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Em `modo=incremental` diz «dos ITENS blocos no ledger», nunca K. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
 
 > O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: ler o fecho da sessão mais recente e acrescentar ao ledger, à mão, o que ficou em aberto (o ledger vive fora do plugin e sobrevive às actualizações). Os padrões de detecção fazem parte do plugin: um fecho de turno real deste projecto, levado ao mantenedor, é o que permite alargá-los.
 

@@ -18,9 +18,9 @@
 # read: um item malformado é avisado em stderr e saltado; os bons saem na mesma. Só lê o cabeçalho e a linha
 #   de metadados; o corpo citado nunca é partido por separadores.
 # merge: altera só os campos nomeados dos itens nomeados; o resto do ficheiro fica byte a byte igual.
-#   Campos: estado classe confiança (na linha de metadados) e prova razão porquê predicado (linha `- campo: valor`
-#   própria; valor vazio apaga a linha). Estados: por-triar aberto resolvido descartado (`indeterminado` é do relatório,
-#   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão`, no item ou no mesmo lote.
+#   Campos: estado classe confiança (na linha de metadados) e prova razão prazo porquê predicado (linha `- campo: valor`
+#   própria; valor vazio apaga a linha). Estados: por-triar aberto resolvido descartado caducado (`indeterminado` é do relatório,
+#   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão` e `caducado` exige `prazo`, no item ou no mesmo lote.
 #   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
 #   <ledger>.anterior. resolvido/descartado -> aberto ganha `- reaberto: <data>`. Sem alterações: não reescreve.
 # state: o estado da varredura incremental, num bloco `<!-- estado-varredura` ... `-->` no fim do ficheiro (fora
@@ -64,9 +64,9 @@ if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
 IFS= read -r -d '' PY_LEDGER <<'PYEOF'
 import sys, re, os, shutil, unicodedata, datetime
 modo, ledger = sys.argv[1], os.path.realpath(sys.argv[2])
-ESTADOS = ("por-triar", "aberto", "resolvido", "descartado")
+ESTADOS = ("por-triar", "aberto", "resolvido", "descartado", "caducado")
 INLINE = ("estado", "classe", "confiança")
-EXTRA = ("prova", "razão", "porquê", "predicado")
+EXTRA = ("prova", "razão", "prazo", "porquê", "predicado")
 CONF = ("alta", "média", "baixa", "—")
 CAB = re.compile(rb"^### (p-[0-9a-f]{6}) \xc2\xb7 ")
 INI = re.compile(rb"^### p-[0-9a-f]{6}(?: |$)")
@@ -251,6 +251,7 @@ for id_, ch in pedido.items():
     tem = lambda c: any(l.startswith(enc("- %s: " % c)) and l[len(c) + 4:].strip() for l in item[k + 1:b])
     if f.get("estado") == "resolvido" and not tem("prova"): recusa("%s: `resolvido` sem `prova` registada; escreve-a numa linha `- prova: <texto>` no item, ou envia-a no mesmo lote (id<TAB>prova<TAB>texto)" % id_)
     if f.get("estado") == "descartado" and not tem("razão"): recusa("%s: `descartado` sem `razão` registada; escreve-a numa linha `- razão: <texto>` no item (prosa solta não conta), ou envia-a no mesmo lote (id<TAB>razão<TAB>texto)" % id_)
+    if f.get("estado") == "caducado" and not tem("prazo"): recusa("%s: `caducado` sem `prazo` registado; escreve-o numa linha `- prazo: <data>` no item (prosa solta não conta), ou envia-o no mesmo lote (id<TAB>prazo<TAB>data)" % id_)
     if item != linhas[i:j]: subst[i] = (j, item)
 
 if not subst:
