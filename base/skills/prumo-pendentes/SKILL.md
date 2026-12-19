@@ -44,6 +44,8 @@ echo "exit=$RC K=$K"
    O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. K (linhas do stdout do scan) é outra coisa e é o que o relatório usa. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
    - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.
    - **1** (do `append`): o scan correu, mas há linhas recusadas (base64 inválido, bloco vazio, colisão de id). As restantes foram registadas; nomear as recusadas ao utilizador.
+
+   **K vazio não é K igual a zero.** Se o `mktemp` falhar, o `tee` não tem destino: sai `exit=1` com `K=` vazio. Um K vazio significa «não contei», e nessa corrida o relatório não escreve número de blocos nenhum — distingue-se assim do `exit=1` do `append`, que traz K preenchido. Medido nos dois casos, em bash 3.2 e 5.3.
 3. Dizer onde fica o ledger: `bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" path --cwd "$CWD"`.
 
 ## A sessão em curso fica de fora
