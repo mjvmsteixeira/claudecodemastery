@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # pendentes-scan.sh — resolve as pastas de transcrições de um projecto e extrai o texto das sessões.
 #
-# Uso:  pendentes-scan.sh --cwd <dir> [--exclude-session <id>] [--projects-root <dir>] [--list-folders]
+# Uso:  pendentes-scan.sh --cwd <dir> [--exclude-session <id>] [--incluir-sessao-viva] [--projects-root <dir>] [--list-folders]
 # Pastas: o cwd e cada directório com .git abaixo dele (nunca os ancestrais), mais `archived/`.
 #   Nome da pasta de transcrições = caminho absoluto com cada carácter fora de [A-Za-z0-9] -> '-'.
 # Saída: TSV de 4 colunas, um bloco de pendência por linha: sessao, data_iso (AAAA-MM-DD), papel,
 #   bloco_base64. Padrões e ruído de harness vêm de skills/prumo-pendentes/references/deteccao.md.
 #   Sessões com menos de 2 mensagens com texto são descartadas. Sessão = basename sem .jsonl.
 #   Dedupe por bloco_chave (sha256 dos 200 primeiros alfanuméricos): fica o primeiro.
+#   Sessão viva: por defeito, qualquer transcrição modificada nos últimos 120 s é excluída (a sessão que
+#   está a escrever o ledger não pode alimentá-lo: o ledger é append-only e a contaminação seria permanente).
+#   --incluir-sessao-viva desliga esta exclusão. --exclude-session <id> é o complemento exacto para quando o
+#   id é conhecido (fase 5, payload do hook). LIMITAÇÃO: é uma heurística de mtime; uma sessão parada há mais
+#   de dois minutos já não é apanhada por ela e só --exclude-session a exclui.
 #   --mensagens: depuração, uma linha por mensagem (sessão, tipo, timestamp, texto com " ⏎ "), sem detecção.
 #   --list-folders imprime só as pastas resolvidas. Sem pastas: stdout vazio, nota em stderr, exit 0.
 # `source` deste ficheiro só define funções (bloco_chave); o id do ledger usa a mesma.
@@ -89,7 +94,7 @@ sys.stdout.write(chave(sys.stdin.read()) + '\\n')"; }
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0
 
 
-CWD="" EXCLUDE="" ROOT="$HOME/.claude/projects" LIST=0 MODO=blocos
+CWD="" EXCLUDE="" VIVA=0 ROOT="$HOME/.claude/projects" LIST=0 MODO=blocos
 while [ $# -gt 0 ]; do
   case "$1" in
     --cwd|--exclude-session|--projects-root)
@@ -101,6 +106,7 @@ while [ $# -gt 0 ]; do
       esac
       shift 2 ;;
     --list-folders) LIST=1; shift ;;
+    --incluir-sessao-viva) VIVA=1; shift ;;
     --mensagens) MODO=msgs; shift ;;
     *) echo "pendentes-scan: argumento desconhecido: $1" >&2; exit 2 ;;
   esac
@@ -147,6 +153,10 @@ JQ='select(type=="object" and (.type=="user" or .type=="assistant"))
     [ -f "$file" ] || continue
     sid="$(basename "$file" .jsonl)"
     [ -n "$EXCLUDE" ] && [ "$sid" = "$EXCLUDE" ] && continue
+    if [ "$VIVA" = 0 ] && [ -n "$(find "$file" -mmin -2 2>/dev/null)" ]; then
+      echo "pendentes-scan: sessão viva ignorada (modificada há menos de 120 s): $sid" >&2
+      continue
+    fi
     lines="$(jq -R -r "fromjson? | $JQ" "$file" 2>"${TMPDIR:-/tmp}/pendentes-jq.$$")"; rc=$?
     if [ "$rc" != 0 ]; then
       echo "pendentes-scan: jq falhou em $file (exit $rc): $(head -c 200 "${TMPDIR:-/tmp}/pendentes-jq.$$" | tr '\n' ' ')" >&2
