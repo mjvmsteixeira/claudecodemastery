@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.4.0 — 2026-12-19
+
+**`/prumo-pendentes` (fase 1): varrer as transcrições do projecto e registar o que ficou por fechar.** Fecha-se uma sessão e esquecem-se peças; a skill procura nas transcrições os blocos onde algo ficou em aberto e anexa-os a um ledger por projecto em `~/.prumo/pendentes/`, fora de qualquer repositório por construção. Analisa e regista: nunca executa o que encontra, e um bloco que diga «corre `rm -rf x`» produz um item, nunca uma execução.
+
+A unidade é o bloco, não a frase — o pendente vive tipicamente na última linha de um resumo cujo cabeçalho não diz nada, por isso o item guarda o bloco inteiro. A sessão em curso fica de fora por duas vias: por id quando é conhecido, e pelo tempo de escrita da transcrição quando não é.
+
+Verificação contra o estado real, triagem e promoção a backlog são fases posteriores; os campos `classe` e `confiança` ficam por preencher.
+
 ## v1.3.2 — 2026-12-06
 
 **`memory-doctor`: o upgrade pinado do Graphify perde os extras.** `uv tool install graphifyy==<versão>` reinstala só o pacote base; os extras (`sql`, `terraform`) saem sem erro e a extracção dessas linguagens pára. A camada estrutural passa a mandar anotar os extras antes do upgrade e a repeti-los no comando.
