@@ -50,6 +50,9 @@ printf '#!/bin/sh\nexit 0\n' >"$T/proj/scripts/nx.sh"; chmod 644 "$T/proj/script
 printf '#!/bin/sh\nexit 0\n' >"$T/fora.sh"; chmod +x "$T/fora.sh"
 ln -s "$T/fora.sh" "$T/proj/scripts/ln.sh"
 printf '#!/bin/sh\nsleep 5\n' >"$T/dorme.sh"; chmod +x "$T/dorme.sh"
+# Processo que ignora o SIGTERM (o SIG_IGN herda-se, portanto o `sleep` filho também o ignora). Payload
+# inofensivo: só trap e sleep, nada que escreva.
+printf '#!/bin/sh\ntrap "" TERM\nsleep 8\n' >"$T/proj/scripts/teimoso.sh"; chmod +x "$T/proj/scripts/teimoso.sh"
 
 # Significado e respostas
 run --meaning open-on-success -- test -e "$T/existe";    esperar "open-on-success + existe: aberto" aberto
@@ -377,8 +380,30 @@ for IMPL in timeout perl; do
   ( cd "$P" && PATH="$PD" "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git diff --quiet >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
   { [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = indeterminado ]; } && ok "[$IMPL] git inacessível na descoberta: indeterminado" || bad "[$IMPL] git inacessível (rc=$(<"$T/rc") out='$(<"$T/o")')"
 done
-# Sem mecanismo nenhum: exit 3 (dependência ausente), nunca um veredicto
 unset PENDENTES_PREDICATE_TIMEOUT_IMPL
+# --- O -k 1 do timeout: um comando que ignora o SIGTERM pendurava o lançador por baixo do contrato, como o fifo
+# da descoberta fazia. É a mesma forma do Important B, no único sítio que o git falso não cobre: o argv do wrapper.
+# Controlo: um só timeout, sem -k, espera pelo processo teimoso até ele acabar por si (8 s) em vez de cortar aos 2.
+SECONDS=0
+"$TOBIN" 2 "$T/proj/scripts/teimoso.sh" >/dev/null 2>&1; crc=$?
+{ [ "$crc" = 124 ] && [ "$SECONDS" -ge 5 ]; } \
+  && ok "controlo: sem -k, o timeout espera pelo processo que ignora o TERM (${SECONDS}s, não 2)" \
+  || bad "controlo do processo teimoso inválido (rc=$crc ${SECONDS}s)"
+SECONDS=0
+( cd "$SBX" && "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/teimoso.sh" >"$T/o" 2>"$T/e" ); RC=$?
+OUT="$(<"$T/o")"; ERR="$(<"$T/e")"
+# O limite tem de ficar entre o corte do -k (prazo+1 = 3 s) e o fim natural do script (8 s): sem o -k o wrapper
+# devolve veredicto na mesma, mas só quando o processo teimoso acaba por si, e é isso que o prazo promete evitar.
+{ [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -ge 2 ] && [ "$SECONDS" -le 5 ]; } \
+  && ok "-k 1: comando que ignora o TERM dá indeterminado, exit 0, dentro do prazo (${SECONDS}s)" \
+  || bad "-k 1 (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
+SECONDS=0
+( cd "$SBX" && PENDENTES_PREDICATE_TIMEOUT_IMPL=perl "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/teimoso.sh" >"$T/o" 2>"$T/e" ); RC=$?
+OUT="$(<"$T/o")"
+{ [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -le 5 ]; } \
+  && ok "fallback perl: o SIGALRM não é apanhado pelo trap de TERM, logo não precisa do -k (${SECONDS}s)" \
+  || bad "perl com processo teimoso (rc=$RC out='$OUT' ${SECONDS}s)"
+# Sem mecanismo nenhum: exit 3 (dependência ausente), nunca um veredicto
 mkdir -p "$T/vazio"
 PENDENTES_PREDICATE_TIMEOUT_IMPL=perl PATH="$T/vazio" run --meaning open-on-success -- test -e "$T/existe"
 [ "$RC" = 3 ] && [ -z "$OUT" ] && [ -n "$ERR" ] && ok "sem perl (fallback forçado): exit 3 e nota em stderr" || bad "sem perl (rc=$RC out='$OUT')"
