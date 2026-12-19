@@ -14,12 +14,15 @@
 #   Linha recusada (base64 inválido, bloco vazio, colisão de id) é nomeada em stderr e o exit é 1.
 #   A linha de metadados leva `papel` (user|assistant) e `chave` (16 hex de bloco_chave, para distinguir colisão de repetição).
 #   Os itens novos são anexados por ordem de data (o ficheiro continua append-only).
-#   Só cria e anexa: nunca apaga nem reescreve o que já lá está.
+#   Só cria e anexa: nunca apaga nem reescreve o que já lá está, salvo a frase antiga do cabeçalho («Apagar um bloco faz o
+#   item voltar…», falsa), que é substituída por inteiro se for uma linha exacta antes do primeiro item.
 # read: um item malformado é avisado em stderr e saltado; os bons saem na mesma. Só lê o cabeçalho e a linha
 #   de metadados; o corpo citado nunca é partido por separadores.
 # merge: altera só os campos nomeados dos itens nomeados; o resto do ficheiro fica byte a byte igual.
 #   Campos: estado classe confiança (na linha de metadados) e prova razão prazo porquê predicado (linha `- campo: valor`
-#   própria; valor vazio apaga a linha). Estados: por-triar aberto resolvido descartado caducado (`indeterminado` é do relatório,
+#   própria; valor vazio apaga a linha). O `predicado` tem de ser `meaning=<open-on-success|open-on-failure>; cmd=<comando>`
+#   e o `cmd=` não pode ter `; & | > < ` $` nem token a começar por `~` (as recusas do lançador): a skill manda corrê-lo na
+#   linha de comando, e é o merge, não a prosa, que garante que o texto não é interpretado pelo shell. Estados: por-triar aberto resolvido descartado caducado (`indeterminado` é do relatório,
 #   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão` e `caducado` exige `prazo`, no item ou no mesmo lote.
 #   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
 #   <ledger>.anterior. resolvido/descartado -> aberto ganha `- reaberto: <data>`. Sem alterações: não reescreve.
@@ -208,6 +211,13 @@ for n, l in enumerate(sys.stdin.read().split("\n"), 1):
         if valor == "indeterminado": recusa("%s: `indeterminado` é resultado de uma corrida, não estado do ledger" % id_)
         if valor not in ESTADOS: recusa("%s: estado inválido '%s'" % (id_, valor))
     if campo == "confiança" and valor not in CONF: recusa("%s: confiança inválida '%s'" % (id_, valor))
+    if campo == "predicado" and valor:
+        m = re.fullmatch(r"meaning=(?:open-on-success|open-on-failure); cmd=(\S.*)", valor)
+        if not m: recusa("linha %d: predicado de %s não tem a forma `meaning=<open-on-success|open-on-failure>; cmd=<comando>`" % (n, id_))
+        cmd = m.group(1)
+        mc = next((x for x in (";", "&", "|", ">", "<", "`", "$", "\n", "\r") if x in cmd), None)
+        if mc is None: mc = next((t for t in cmd.split() if t.startswith("~")), None)
+        if mc is not None: recusa("linha %d: predicado de %s com metacarácter de shell (%r) em cmd=: o texto é corrido na linha de comando, e `; & | > < ` $ ~` não são argumentos" % (n, id_, mc))
     pedido.setdefault(id_, {})[campo] = valor
 
 pos = {}
@@ -309,6 +319,25 @@ if [ ! -e "$LEDGER" ]; then
   } > "$LEDGER"
 fi
 [ -z "$(tail -c1 "$LEDGER")" ] || printf '\n' >> "$LEDGER"
+
+# Cabeçalho de um ledger já existente: a frase antiga («Apagar um bloco faz o item voltar…») era falsa e é
+# substituída, só essa linha e só no cabeçalho (antes do primeiro `### `); o resto do ficheiro fica byte a byte igual.
+python3 -I - "$LEDGER" <<'PYEOF'
+import sys, os
+p = sys.argv[1]
+velha = "> Apagar um bloco faz o item voltar na corrida seguinte, como novo: o ledger é a memória.".encode()
+nova = "> Apagar um bloco não o recupera: a varredura incremental já viu essa sessão. Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro.".encode()
+b = open(p, "rb").read()
+L = b.split(b"\n")
+fim = next((i for i, l in enumerate(L) if l.startswith(b"### ")), len(L))
+alvo = [i for i in range(fim) if L[i] == velha]
+if alvo:
+    for i in alvo: L[i] = nova
+    tmp = p + ".novo"
+    open(tmp, "wb").write(b"\n".join(L))
+    os.chmod(tmp, os.stat(p).st_mode & 0o7777)
+    os.replace(tmp, p)
+PYEOF
 
 IFS= read -r -d '' PY_DECODE <<'PYEOF'
 import sys, base64

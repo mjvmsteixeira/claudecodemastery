@@ -343,6 +343,76 @@ cp "$T/st.rec" "$L8"
 run state --cwd "$CWD8" --bogus >/dev/null 2>&1; [ $? = 2 ] && run read --cwd "$CWD8" --write >/dev/null 2>&1; [ $? = 2 ] && ok "--write só existe em state" || bad "--write fora do state"
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "state: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por state"
 
+# C1: o `predicado` é validado no merge (o texto sai do ledger para a linha de comando)
+CWD10="$T/pred"; mkdir -p "$CWD10"
+printf 'q1\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir P")" | run append --cwd "$CWD10" >/dev/null
+L10="$(run path --cwd "$CWD10")"; IP="$(grep '^### p-' "$L10" | head -1 | cut -c5-12)"
+n="$(printf '%s\tpredicado\tmeaning=open-on-success; cmd=test -e caminho/ficheiro.txt\n' "$IP" | run merge --cwd "$CWD10" 2>/dev/null)"
+[ "$n" = 1 ] && grep -qx -- '- predicado: meaning=open-on-success; cmd=test -e caminho/ficheiro.txt' "$L10" && ok "predicado legítimo (com o ';' do formato) passa e fica gravado" || bad "predicado legítimo recusado (n=$n)"
+n="$(printf '%s\tpredicado\tmeaning=open-on-failure; cmd=git grep -q citacao HEAD -- base/CHANGELOG.md\n' "$IP" | run merge --cwd "$CWD10" 2>/dev/null)"
+[ "$n" = 1 ] && ok "predicado do confronto (git grep -q ... HEAD -- registo) passa" || bad "predicado do confronto (n=$n)"
+cp "$L10" "$T/pred.pre"
+MALS=('x; touch /tmp/MARCADOR' 'x & touch /tmp/MARCADOR' 'x | tee f' 'x > f' 'x < f' 'x `id`' 'x $(id)' 'x ${HOME}' 'x $HOME' '~/f' 'x ~/f' 'x ~')
+for mal in "${MALS[@]}"; do
+  printf '%s\tpredicado\tmeaning=open-on-success; cmd=test -e %s\n' "$IP" "$mal" | run merge --cwd "$CWD10" >/dev/null 2>"$T/pred.e"; rc=$?
+  [ "$rc" = 2 ] && cmp -s "$L10" "$T/pred.pre" && grep -q 'metacarácter' "$T/pred.e" && ok "predicado com '$mal': recusado (exit 2), ficheiro intacto" || bad "predicado com '$mal' (rc=$rc)"
+done
+NLV="$(printf 'meaning=open-on-success; cmd=test -e x\nrm y')"
+printf '%s\tpredicado\t%s\n' "$IP" "$NLV" | run merge --cwd "$CWD10" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$L10" "$T/pred.pre" && ok "predicado com nova linha: a segunda linha não é um registo (exit 2, intacto)" || bad "predicado com nova linha (rc=$rc)"
+for fmt in 'test -e x' 'meaning=talvez; cmd=test -e x' 'meaning=open-on-success; cmd=' 'meaning=open-on-success cmd=test -e x'; do
+  printf '%s\tpredicado\t%s\n' "$IP" "$fmt" | run merge --cwd "$CWD10" >/dev/null 2>&1; rc=$?
+  [ "$rc" = 2 ] && cmp -s "$L10" "$T/pred.pre" && ok "predicado fora da forma '$fmt': recusado, intacto" || bad "forma '$fmt' (rc=$rc)"
+done
+printf '%s\tpredicado\t\n' "$IP" | run merge --cwd "$CWD10" >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ! grep -q '^- predicado:' "$L10" && ok "predicado vazio continua a apagar a linha" || bad "apagar predicado (rc=$rc)"
+# a asserção morre sem a validação: o mesmo merge, num script sem as linhas do predicado, grava o texto perigoso
+MUT="$T/mut"; mkdir -p "$MUT"; cp "$HERE/../lib/pendentes-scan.sh" "$MUT/"
+python3 -I - "$SCRIPT" "$MUT/pendentes-ledger.sh" <<'PY'
+import sys,re
+s=open(sys.argv[1],encoding="utf-8").read()
+i=s.index('    if campo == "predicado" and valor:'); j=s.index("    pedido.setdefault")
+open(sys.argv[2],"w",encoding="utf-8").write(s[:i]+s[j:])
+PY
+printf '%s\tpredicado\tmeaning=open-on-success; cmd=test -e x; touch /tmp/MARCADOR\n' "$IP" | bash "$MUT/pendentes-ledger.sh" merge --cwd "$CWD10" >/dev/null 2>&1
+grep -q 'touch /tmp/MARCADOR' "$L10" && ok "mutante sem a validação grava o predicado perigoso (a asserção depende do código novo)" || bad "o mutante não prova nada"
+
+# I1: o cabeçalho de um ledger existente é reparado, só essa linha
+CWD11="$T/cab"; mkdir -p "$CWD11"
+printf 'c1\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir H")" | run append --cwd "$CWD11" >/dev/null
+L11="$(run path --cwd "$CWD11")"
+VELHA='> Apagar um bloco faz o item voltar na corrida seguinte, como novo: o ledger é a memória.'
+python3 -I - "$L11" "$VELHA" <<'PY'
+import sys
+p,v=sys.argv[1],sys.argv[2]
+L=open(p,encoding="utf-8").read().split("\n")
+i=next(k for k,l in enumerate(L) if l.startswith("> Apagar um bloco"))
+L[i]=v
+L.insert(L.index(next(l for l in L if l.startswith("### "))) + 2, "> " + v[2:])
+open(p,"w",encoding="utf-8").write("\n".join(L))
+PY
+grep -qxF -- "$VELHA" "$L11" || bad "fixture sem a frase antiga"
+cp "$L11" "$T/cab.pre"
+printf 'c2\t2026-07-02\tuser\t%s\n' "$(b64 "Falta decidir I")" | run append --cwd "$CWD11" >/dev/null
+! grep -q 'faz o item voltar' <(sed '/^### /,$d' "$L11") && sed '/^### /,$d' "$L11" | grep -q 'Apagar um bloco não o recupera' && ok "ledger com a frase antiga: o append repara o cabeçalho" || bad "cabeçalho não reparado"
+[ "$(grep -cF -- "$VELHA" "$L11")" = 1 ] && ok "a mesma linha dentro de um item (corpo citado) não é tocada" || bad "o corpo de um item foi alterado"
+python3 -I - "$T/cab.pre" "$L11" <<'PY' && ok "cabeçalho reparado: o resto do ficheiro (antes do novo item) byte a byte igual" || bad "reparação tocou em mais do que a linha"
+import sys
+a=open(sys.argv[1],"rb").read().split(b"\n"); b=open(sys.argv[2],"rb").read().split(b"\n")
+n=len(a)-1
+dif=[i for i in range(n) if a[i]!=b[i]]
+sys.exit(0 if len(dif)==1 and a[dif[0]].startswith(b"> Apagar um bloco faz") and b[dif[0]].startswith(b"> Apagar um bloco n") else 1)
+PY
+cp "$L11" "$T/cab.pos"
+printf 'c3\t2026-07-03\tuser\t%s\n' "$(b64 "Falta decidir J")" | run append --cwd "$CWD11" >/dev/null
+[ "$(sed '/^### p-/,$d' "$T/cab.pos" | cksum)" = "$(sed '/^### p-/,$d' "$L11" | cksum)" ] && ok "ledger já corrigido: o cabeçalho não muda" || bad "cabeçalho corrigido alterado"
+
+# I2: o aviso de itens malformados vem do `read` (a skill não o descarta)
+CWD12="$T/mal"; mkdir -p "$CWD12"
+printf 'm1\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir K")" | run append --cwd "$CWD12" >/dev/null
+printf '### p-abcdef · sem metadados\n- origem: x\n\n' >> "$(run path --cwd "$CWD12")"
+run read --cwd "$CWD12" 2>&1 >/dev/null | grep -c 'item malformado' | grep -qx 1 && ok "read: um item malformado dá exactamente uma linha 'item malformado' em stderr (é o que a skill conta)" || bad "aviso de malformado"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 

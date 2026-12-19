@@ -34,9 +34,10 @@ Os dois scripts vivem em `${CLAUDE_PLUGIN_ROOT}/lib/`. Os padrões de detecção
 T="$(mktemp "${TMPDIR:-/tmp}/pendentes-scan.XXXXXX")"
 S="$(mktemp "${TMPDIR:-/tmp}/pendentes-estado.XXXXXX")"
 ANTES="$(mktemp "${TMPDIR:-/tmp}/pendentes-antes.XXXXXX")"
-trap 'rm -f "$T" "$S" "$S.in"' EXIT INT TERM
+LERR="$(mktemp "${TMPDIR:-/tmp}/pendentes-leitura.XXXXXX")"
+trap 'rm -f "$T" "$S" "$S.in" "$LERR"' EXIT INT TERM
 bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" > "$S.in"
-bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" read --cwd "$CWD" > "$ANTES" 2>/dev/null
+bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" read --cwd "$CWD" > "$ANTES" 2>/dev/null   # o aviso de malformados sai uma vez, do segundo read
 ( set -o pipefail
   bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" --state "$S.in" --state-out "$S" \
     | tee "$T" \
@@ -45,11 +46,16 @@ RC=$?
 K="$(wc -l < "$T" | tr -d ' ')"
 if [ -s "$S.in" ]; then MODO=incremental; else MODO=completa; fi
 [ "$RC" = 0 ] && bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" --write < "$S"
-ITENS="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" read --cwd "$CWD" 2>/dev/null | wc -l | tr -d ' ')"
+ITENS="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" read --cwd "$CWD" 2>"$LERR" | wc -l | tr -d ' ')"
+IGN="$(grep -c 'item malformado' "$LERR")"
 rm -f "$T" "$S" "$S.in"
-echo "exit=$RC modo=$MODO K=$K ITENS=$ITENS"
+if [ "$IGN" != 0 ]; then echo "exit=$RC modo=$MODO K=$K ITENS=$ITENS IGNORADOS=$IGN"; cat "$LERR"
+else echo "exit=$RC modo=$MODO K=$K ITENS=$ITENS"; fi
+rm -f "$LERR"
 echo "ANTES=$ANTES"
 ```
+
+   `IGNORADOS=n` só aparece quando há itens que o `read` saltou por malformados (linha de metadados cortada, por exemplo), e as mensagens do stderr seguem-se, uma por item. Esses itens **não** estão em `ITENS`, no instantâneo do delta nem no relatório: o relatório diz quantos são e onde (a linha do ficheiro) e pede ao utilizador que os repare à mão, em vez de os deixar desaparecer em silêncio.
 
    O `ANTES` é o `read` do ledger **antes** do `append`, e é o que o passo 8 compara. Fica em disco (o `trap` não o apaga) porque o `append` já acrescentou os blocos novos e, depois dele, «o que era novo» já não se distingue. O passo 8 apaga-o. Se o `mktemp` falhar, `ANTES` fica vazio e o passo 8 não corre: sem instantâneo não há números, e o relatório não escreve linha comparativa.
 
@@ -115,7 +121,7 @@ Depois do predicado e antes de caducar: o que ficou `aberto`, `indeterminado` ou
 1. **Localizar:** um registo por chamada, `git grep -q <termo do assunto> HEAD -- <um registo>` pelo lançador, e todas as chamadas num ciclo dentro de uma só invocação do `bash` (o ciclo está em `references/verificacao.md`; 13 registos levam 0,3 s, 1300 chamadas separadas são inviáveis). Um pathspec sem `*` inicial é cego a subdirectórios (`'CHANGELOG*'`, `docs/`). Só diz se há texto para ler; nunca é prova. A auto-memory (`~/.claude/projects/<cwd-codificado>/memory/`) não é versionada e não passa por aqui: lista-se a pasta e leem-se os `.md` directamente, com a mesma tabela.
 2. **Ler:** a secção inteira de cada ocorrência no ficheiro versionado, com a ferramenta de leitura, fora do lançador.
 3. **Decidir** pela função e pelo tempo verbal do texto: *nomeia* o problema (o pendente continua aberto) ou *regista a resolução* (fechou). O ficheiro não decide: uma secção «Unreleased» de um CHANGELOG nomeia o que falta.
-4. **Provar:** `ficheiro:linha` e a citação. Um item que o confronto dê por resolvido grava-se `resolvido`, `confiança` alta, com essa `prova` e sem `predicado` (passo 8). Sem citação, fica como estava. O `fechado` do lançador nunca entra na prova.
+4. **Provar:** `ficheiro:linha` e a citação. Um item que o confronto dê por resolvido grava-se `resolvido`, `confiança` alta, com essa `prova` e o `predicado` da presença da citação (passo 8): não mede a semântica, mede que o registo continua a dizê-lo, e um revert ou uma reescrita reabre o item (reabertura ruidosa, o lado seguro). Sem citação, fica como estava. O `fechado` do lançador nunca entra na prova.
 
 Dúvida entre «nomeia» e «regista»: o item fica como estava.
 
@@ -147,14 +153,14 @@ Depois do passo 6, grava o que decidiste: um `merge` com uma linha por campo e p
 | Resultado da triagem | `estado` | Campos a juntar |
 |---|---|---|
 | `fechado`, `confiança` alta, com prova | `resolvido` | `prova` (o comando, o `meaning`, o veredicto) e `predicado` (`meaning=<open-on-success\|open-on-failure>; cmd=<comando e argumentos>`, escrito por ti a partir do que correu) |
-| resolução registada num documento do projecto (passo 6b) | `resolvido` | `prova` (`<ficheiro>:<linha> «<citação>»`); sem `predicado` |
+| resolução registada num documento do projecto (passo 6b) | `resolvido` | `prova` (`<ficheiro>:<linha> «<citação>»`) e `predicado` `meaning=open-on-failure; cmd=git grep -q <citação> HEAD -- <ficheiro>` (sem `predicado` se a fonte for a auto-memory, que o `git grep HEAD` não vê; `<citação>` é um troço da citação sem espaços, sem `; & | > < ` $` nem `~` inicial; o `merge` recusa o resto) |
 | prazo vencido (passo 7) | `caducado` | `prazo` |
 | fora das cinco classes | `descartado` | `razão` |
 | `aberto`, `indeterminado`, `só-humano`, `fechado` sem confiança alta | `aberto` | `classe`, `confiança` |
 
 A ponte `fechado` mais confiança alta mais prova dá `resolvido` no ledger; `fechado` é o veredicto de uma medição, `resolvido` é o estado que fica. `indeterminado` **nunca** é gravado como estado (o `merge` recusa-o): o item fica `aberto`.
 
-**Os `resolvido` com `predicado` registado voltam a ser medidos** em cada corrida: a prova de um resolvido é um facto de um dia, e o que a medição fechou pode voltar (o ficheiro de credenciais reposto, o erro de validação reintroduzido). O `read` não mostra o `predicado`: lê a linha `- predicado:` do item no ficheiro do ledger e corre-a com o lançador, como no passo 6. Só `aberto` reabre: `id<TAB>estado<TAB>aberto`, e o `merge` acrescenta `- reaberto: <data>` e move a `prova` (ou a `razão`) para `prova-anterior` (`razão-anterior`): o rasto fica, mas a prova de um facto desmentido já não satisfaz a guarda de `resolvido`, que volta a exigir prova nova. `fechado` e `indeterminado` deixam o item como está (um `indeterminado` nunca reabre sozinho: não medir não é medir o contrário). O mesmo vale se o lançador recusar o predicado (exit 2): o item fica `resolvido`, e a recusa e a razão vão para o relatório como nota, nunca como reabertura. Um `resolvido` sem `predicado` (prova de leitura, ou item resolvido à mão) não se remede. Os `descartado` e os `caducado` também não: um descarte é uma decisão humana e um prazo passado não volta atrás. Reabri-los é mudar o `estado` para `aberto` (o `merge` acrescenta `- reaberto: <data>` a partir de `resolvido` ou `descartado`, não de `caducado`). Tratam-se, portanto, os `por-triar`, os `aberto` e os `resolvido` com `predicado`.
+**Os `resolvido` com `predicado` registado voltam a ser medidos** em cada corrida: a prova de um resolvido é um facto de um dia, e o que a medição fechou pode voltar (o ficheiro de credenciais reposto, o erro de validação reintroduzido). O `read` não mostra o `predicado`: lê a linha `- predicado:` do item no ficheiro do ledger e corre-a com o lançador, como no passo 6: o texto a seguir a `cmd=` são os argumentos, cada um passado ao lançador entre aspas simples, nunca colado na linha de comando (o `merge` já recusa `; & | > < ` $` e `~` inicial ao gravar, mas um ledger editável à mão não passou por ele). Só `aberto` reabre: `id<TAB>estado<TAB>aberto`, e o `merge` acrescenta `- reaberto: <data>` e move a `prova` (ou a `razão`) para `prova-anterior` (`razão-anterior`): o rasto fica, mas a prova de um facto desmentido já não satisfaz a guarda de `resolvido`, que volta a exigir prova nova. `fechado` e `indeterminado` deixam o item como está (um `indeterminado` nunca reabre sozinho: não medir não é medir o contrário). O mesmo vale se o lançador recusar o predicado (exit 2): o item fica `resolvido`, e a recusa e a razão vão para o relatório como nota, nunca como reabertura. Um `resolvido` sem `predicado` (prova de leitura, ou item resolvido à mão) não se remede. Os `descartado` e os `caducado` também não: um descarte é uma decisão humana e um prazo passado não volta atrás. Reabri-los é mudar o `estado` para `aberto` (o `merge` acrescenta `- reaberto: <data>` a partir de `resolvido` ou `descartado`, não de `caducado`). Tratam-se, portanto, os `por-triar`, os `aberto` e os `resolvido` com `predicado`.
 
 Depois, mede o que mudou e apaga o instantâneo:
 

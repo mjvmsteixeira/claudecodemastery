@@ -71,7 +71,7 @@ Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alt
 > - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` saiu 0, `open-on-failure` → fechado.
 > - Serviço local a responder: `curl -sf -m 3 http://127.0.0.1:<porta>/api/tags` saiu 0, `open-on-failure` → fechado.
 
-> - Til nos argumentos do lançador: `base/CHANGELOG.md:9 «Argumentos com `~` ou `$` são recusados…»` (confronto com os registos; sem predicado, não se remede).
+> - Til nos argumentos do lançador: `base/CHANGELOG.md:9 «Argumentos com `~` ou `$` são recusados…»` (confronto com os registos; o predicado mede que a citação continua no registo).
 
 Um resolvido por confronto traz `<ficheiro>:<linha> «<citação>»` e a palavra «confronto»; sem citação não entra. Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento desta corrida.
 

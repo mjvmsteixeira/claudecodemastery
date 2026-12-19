@@ -52,7 +52,7 @@ test -e <caminho com uma letra trocada> open-on-success → fechado
 
 O til e o artefacto não versionado (acima) são duas origens. As outras duas: um **caminho ou pathspec inventado** (nome de ficheiro ou directório que nunca existiu, ou com um erro de escrita) e um **directório pai ilegível** (`test -e` sobre um filho dá exit 1 sem poder ver o filho). Sem o alvo confirmado, um `fechado` por exit 1 é indistinguível de um engano de escrita.
 
-Antes de aceitar esse `fechado`, confirmar o alvo pela positiva com um segundo predicado cujo resultado esperado já se conhece: `git ls-files --error-unmatch <caminho ou pathspec>` (0 = existe e está versionado), ou `test -d <directório pai>` e `ls <directório pai>` (0 = o pai existe e lê-se). Inverter o `meaning` do mesmo predicado **não** serve de confirmação: o exit 1 é o mesmo e o veredicto vira por construção. A correcção estrutural fica para a fase 3.
+Antes de aceitar esse `fechado`, confirmar o alvo pela positiva com um segundo predicado cujo resultado esperado já se conhece: `git ls-files --error-unmatch <caminho ou pathspec>` (0 = existe e está versionado), ou `test -d <directório pai>` e `ls <directório pai>` (0 = o pai existe e lê-se). Inverter o `meaning` do mesmo predicado **não** serve de confirmação: o exit 1 é o mesmo e o veredicto vira por construção. O que resolve a ambiguidade do exit 1 é o segundo predicado, de natureza diferente, que confirma o alvo pela positiva (`git ls-files --error-unmatch`, `test -d` do pai); o lançador, por si só, não a resolve e não tem de a resolver.
 
 **Quatro limites a conhecer:**
 
@@ -167,7 +167,16 @@ Falhou qualquer das três perguntas, ou há dúvida: o pendente fica como estava
 
 ### O que o confronto grava
 
-Um pendente fechado pelo confronto é `resolvido` (**a única excepção** à regra de que um item sem predicado nunca é resolvido: ver `SKILL.md`, «Só-humano nunca é resolvido», e `relatorio.md`, «Resolvidos») com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, auto-memory). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
+Um pendente fechado pelo confronto é `resolvido` (**a única excepção** à regra de que um item cuja prova não é um comando medido nunca é resolvido: ver `SKILL.md`, «Só-humano nunca é resolvido», e `relatorio.md`, «Resolvidos») com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, auto-memory).
+
+Leva `predicado`, e é **o da presença da citação**: `meaning=open-on-failure; cmd=git grep -q <troço da citação sem espaços> HEAD -- <registo>`. Não há comando que meça a semântica («o CHANGELOG diz que isto foi corrigido»), mas há um que mede o que um revert ou uma reescrita apaga: a citação continuar lá. Medido sobre `base/CHANGELOG.md`:
+
+```
+git grep -q '<citação que existe>'        HEAD -- base/CHANGELOG.md   →  fechado
+git grep -q '<citação que já não existe>' HEAD -- base/CHANGELOG.md   →  aberto
+```
+
+Com `open-on-failure`, o item reabre quando a citação desaparece. Sem o predicado, o confronto criava a única classe de item que fica `resolvido` para sempre, e o pior erro do sistema é dar por resolvido o que não está. O custo é uma reabertura ruidosa quando alguém reformula a frase, que é o lado seguro. A auto-memory não é versionada: o `git grep HEAD` não a vê, por isso um item resolvido por uma memória fica sem `predicado` e não se remede. O `predicado` só admite um troço sem `; & | > < ` $` nem `~` inicial (o `merge` recusa o resto); a citação inteira fica na `prova`.
 
 ## Exemplos de `só-humano`
 
