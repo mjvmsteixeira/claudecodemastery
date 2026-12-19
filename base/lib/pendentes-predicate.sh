@@ -9,16 +9,26 @@
 #   (2+, 124 timeout, 126/127 não executável ou em falta, sinais) é `indeterminado`, nunca `fechado`.
 # Allowlist de verbos: test [ ls stat cat head tail wc grep rg find jq git curl true false, e caminhos *.sh
 #   dentro de --project-root (sem --project-root nenhum .sh é aceite; sem `..`, sem symlink, regular e executável).
-#   git: log show status diff ls-files rev-parse grep branch tag remote; flags por allowlist exacta de cada subcomando (o git aceita
-#     prefixos únicos, uma denylist não fecha a classe). Sem curingas que levem texto a um motor de expansão: --format=*
-#     e --pretty=* não existem (o stdout é descartado, formatar nunca muda o veredicto). Neutraliza com -c: core.fsmonitor=,
-#     diff.external=, log.showSignature=false, e cada filter.<nome>.clean|smudge|process que o config do repositório definir
-#     (descobertos com git config, não enumerados); log/show/diff levam --no-ext-diff --no-textconv. diff.ignoreSubmodules=all
-#     (status/diff não entram nos submódulos; custo: alterações dentro de um submódulo não contam para o veredicto). tag/branch só em listagem; remote só sem args, -v ou get-url.
+#   git: só grep, diff, ls-files e rev-parse — os quatro subcomandos que respondem por exit code (achou/não achou,
+#     há/não há diferença, o caminho está/não está no índice, a ref resolve/não resolve). log, show, status, tag,
+#     branch e remote saíram: o stdout é descartado, logo só valiam pelo que imprimiam, e eram o único sítio onde
+#     o config do repositório varrido mandava o git correr um programa — por flag (--format=%G?) ou sem flag
+#     nenhuma (log.showSignature, format.pretty=%G?, tag.sort/branch.sort=signature:grade → gpg.program). Sem
+#     subcomandos que formatem ou ordenem refs não há onde esses gatilhos actuem, nem os de hoje nem os da próxima
+#     versão do git: a família fecha por construção, não por lista. Flags por allowlist exacta de cada subcomando
+#     (o git aceita prefixos únicos de opção, uma denylist não fecha a classe). Neutralizado via -c, para o que
+#     estes quatro ainda lêem do config: core.fsmonitor=, diff.external= e um filter.<nome>.clean|smudge|process=
+#     por cada um que o config definir — descobertos com git config, não enumerados, porque o nome é de quem
+#     escreve o config (nome com '=' é recusado: o -c parte a chave no primeiro '='). diff leva --no-ext-diff
+#     --no-textconv. diff.ignoreSubmodules=all mantém diff e ls-files fora dos submódulos, que releem o seu
+#     próprio config; CUSTO: alterações dentro de um submódulo deixam de contar para o veredicto.
 #   curl: allowlist -s -f -I -L (também em cluster, se todas as letras forem destas) -m N --connect-timeout N e longas
 #     equivalentes; resto recusado; -q primeiro; força -s -m <timeout> no fim.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
-# --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm.
+# --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm. A descoberta de filtros corre
+#   sob o mesmo mecanismo — um include.path a apontar para um fifo pendura o git config para sempre — e o que ela
+#   gastar sai do prazo do comando, para que --timeout N seja o total e não N por etapa. Descoberta pendurada,
+#   git em falta ou config ilegível dão `indeterminado`, nunca um veredicto com filtros por neutralizar.
 #   PENDENTES_PREDICATE_TIMEOUT_IMPL=perl força o fallback perl (existe só para os testes exercitarem os dois caminhos).
 set -uo pipefail
 
@@ -26,26 +36,16 @@ uso() { echo "uso: pendentes-predicate.sh --meaning open-on-success|open-on-fail
 recusa() { echo "pendentes-predicate: recusado: $1" >&2; exit 2; }
 
 # Flags permitidas por subcomando git, por igualdade exacta: o parse-options do git aceita prefixos únicos
-# (--open-f=...), por isso uma lista de recusas não fecha a classe. Número em -N e --max-count=N validado.
+# (--open-f=...), por isso uma lista de recusas não fecha a classe. O número em --short=N é validado.
 git_flag_ok() {
   local v
   case "$1:$2" in
-    log:--max-count=*) v="${2#--max-count=}"; case "$v" in ''|*[!0-9]*) return 1 ;; esac; return 0 ;;
-    log:-[0-9]*|log:-n[0-9]*) v="${2#-}"; v="${v#n}"; case "$v" in ''|*[!0-9]*) return 1 ;; esac; return 0 ;;
     rev-parse:--short=*) v="${2#--short=}"; case "$v" in ''|*[!0-9]*) return 1 ;; esac; return 0 ;;
     grep:-q|grep:-i|grep:-n|grep:-l|grep:-c|grep:-w|grep:-F|grep:-E|grep:-v|grep:-e) return 0 ;;
     grep:--quiet|grep:--ignore-case|grep:--line-number|grep:--files-with-matches|grep:--count|grep:--word-regexp|grep:--fixed-strings|grep:--extended-regexp|grep:--invert-match) return 0 ;;
-    log:--oneline|log:--no-merges|log:--all|log:-p|log:--stat|log:--numstat|log:--name-only|log:--name-status|log:-z|log:-n|log:--max-count|log:--no-ext-diff|log:--no-textconv) return 0 ;;
-    log:--grep=*|log:--author=*|log:--since=*|log:--until=*|log:--grep|log:--author|log:--since|log:--until) return 0 ;;
-    show:--oneline|show:-s|show:-p|show:--stat|show:--numstat|show:--name-only|show:--name-status|show:-z|show:--no-ext-diff|show:--no-textconv) return 0 ;;
     diff:-p|diff:--stat|diff:--numstat|diff:--name-only|diff:--name-status|diff:--quiet|diff:--exit-code|diff:--cached|diff:-z|diff:--no-ext-diff|diff:--no-textconv) return 0 ;;
-    status:--porcelain|status:--porcelain=v1|status:--porcelain=v2|status:-s|status:--short|status:-b|status:--branch|status:-z) return 0 ;;
     ls-files:--error-unmatch|ls-files:--cached|ls-files:--others|ls-files:--exclude-standard|ls-files:--modified|ls-files:--deleted|ls-files:-z) return 0 ;;
     rev-parse:--verify|rev-parse:-q|rev-parse:--quiet|rev-parse:--abbrev-ref|rev-parse:--short|rev-parse:--is-inside-work-tree|rev-parse:--show-toplevel|rev-parse:--git-dir) return 0 ;;
-    branch:--list|branch:-l|branch:-a|branch:-r|branch:--all|branch:--remotes|branch:--show-current|branch:-v|branch:-vv|branch:--verbose) return 0 ;;
-    branch:--contains|branch:--contains=*|branch:--merged|branch:--merged=*|branch:--no-merged|branch:--no-merged=*|branch:--points-at|branch:--points-at=*) return 0 ;;
-    tag:--list|tag:-l|tag:--contains|tag:--contains=*|tag:--merged|tag:--merged=*|tag:--no-merged|tag:--no-merged=*|tag:--points-at|tag:--points-at=*) return 0 ;;
-    remote:-v|remote:--verbose) return 0 ;;
   esac
   return 1
 }
@@ -74,6 +74,21 @@ for a in "$@"; do
   esac
 done
 
+# Mecanismo de prazo, resolvido uma vez: serve o comando e a descoberta de filtros do ramo git.
+TO=""; PERL=""
+[ "${PENDENTES_PREDICATE_TIMEOUT_IMPL:-}" = perl ] || TO="$(command -v timeout || command -v gtimeout || true)"
+[ -n "$TO" ] || PERL="$(command -v perl || true)"
+exige_prazo() { [ -n "$TO" ] || [ -n "$PERL" ] || { echo "pendentes-predicate: nem timeout nem perl no PATH" >&2; exit 3; }; }
+# com_prazo <segundos> <cmd…> — stdin fechado; stdout e stderr ficam a cargo de quem chama.
+com_prazo() {
+  local s="$1"; shift
+  if [ -n "$TO" ]; then
+    "$TO" -k 1 "$s" "$@" </dev/null
+  else
+    "$PERL" -e 'alarm shift; exec {$ARGV[0]} @ARGV; exit($!{ENOENT} ? 127 : 126)' "$s" "$@" </dev/null
+  fi
+}
+
 VERBO="$1"; shift
 ARGS=("$@")
 CMD=()
@@ -94,52 +109,40 @@ case "$VERBO" in
   git)
     SUB="${ARGS[0]:-}"
     case "$SUB" in
-      log|show|status|diff|ls-files|rev-parse|grep|branch|tag|remote) ;;
-      *) recusa "git: subcomando '$SUB' (verbo git recusado)" ;;
+      grep|diff|ls-files|rev-parse) ;;
+      *) recusa "git: subcomando '$SUB' fora da allowlist (só grep, diff, ls-files e rev-parse respondem por exit code)" ;;
     esac
-    REST=(); LISTA=0; POSICIONAL=0; PRIMEIRO=""; FIM=0; ESPERA=0; i=0
+    REST=(); FIM=0; ESPERA=0; i=0
     for a in "${ARGS[@]}"; do
       i=$((i+1)); [ "$i" = 1 ] && continue
-      if [ "$ESPERA" = 2 ]; then
-        case "$a" in ''|*[!0-9]*) recusa "git $SUB: valor '$a' não numérico" ;; esac
-        ESPERA=0; REST+=("$a"); continue
-      fi
       if [ "$ESPERA" = 1 ]; then ESPERA=0; REST+=("$a"); continue; fi
-      if [ "$FIM" = 1 ]; then POSICIONAL=1; REST+=("$a"); continue; fi
+      if [ "$FIM" = 1 ]; then REST+=("$a"); continue; fi
       case "$a" in
         --) FIM=1 ;;
         -*)
           git_flag_ok "$SUB" "$a" || recusa "git $SUB: opção '$a' fora da allowlist"
-          case "$SUB:$a" in
-            grep:-e|log:--grep|log:--author|log:--since|log:--until) ESPERA=1 ;;
-            log:-n|log:--max-count) ESPERA=2 ;;
-          esac
-          case "$SUB:$a" in
-            branch:--list|branch:-l|branch:--show-current|branch:--contains*|branch:--merged*|branch:--no-merged*|branch:--points-at*) LISTA=1 ;;
-            tag:--list|tag:-l|tag:--contains*|tag:--merged*|tag:--no-merged*|tag:--points-at*) LISTA=1 ;;
-          esac ;;
-        *) POSICIONAL=1; [ -n "$PRIMEIRO" ] || PRIMEIRO="$a" ;;
+          case "$SUB:$a" in grep:-e) ESPERA=1 ;; esac ;;
       esac
       REST+=("$a")
     done
     [ "$ESPERA" = 0 ] || recusa "git $SUB: falta o valor da última opção"
-    case "$SUB" in
-      branch|tag) [ "$POSICIONAL" = 0 ] || [ "$LISTA" = 1 ] || recusa "git $SUB com argumento posicional cria ref (usar --list)" ;;
-      remote) [ -z "$PRIMEIRO" ] || [ "$PRIMEIRO" = get-url ] || recusa "git remote $PRIMEIRO (só get-url; show usa a rede)" ;;
+    # Descoberta dos filtros definidos no config, com prazo: um include.path a apontar para um fifo pendura o
+    # git config para sempre, e sem prazo furava o contrato por baixo — nem veredicto nem exit code.
+    exige_prazo
+    FILTROS="$(com_prazo "$TMO" git config --includes --name-only --get-regexp '^filter\..*\.(clean|smudge|process)$' 2>/dev/null)"
+    case "$?" in
+      0|1) ;;                           # 0 = há chaves, 1 = não há nenhuma
+      *) echo indeterminado; exit 0 ;;   # pendurada, git em falta ou config ilegível
     esac
-    # Neutraliza, via -c, o que o config do repositório pode mandar executar: core.fsmonitor, diff.external,
-    # log.showSignature (gpg.program) e todos os filter.<nome>.clean|smudge|process que o config definir
-    # (descobertos, não enumerados). diff.ignoreSubmodules=all impede status/diff de entrar nos submódulos, cujo
-    # config próprio (filtros, fsmonitor) não é neutralizado: CUSTO, alterações dentro de um submódulo deixam de
-    # contar para o veredicto (um submódulo é código de terceiros, a fonte não confiável que esta guarda contém).
-    GITBASE=(git -c core.fsmonitor= -c diff.external= -c log.showSignature=false -c diff.ignoreSubmodules=all)
+    # Neutraliza o que estes quatro ainda lêem do config e manda correr (detalhe e custo no cabeçalho).
+    GITBASE=(git -c core.fsmonitor= -c diff.external= -c diff.ignoreSubmodules=all)
     while IFS= read -r k; do
       [ -n "$k" ] || continue
       case "$k" in *=*) recusa "git: chave de filtro com '=' no nome" ;; esac
       GITBASE+=(-c "$k=")
-    done < <(git config --includes --name-only --get-regexp '^filter\..*\.(clean|smudge|process)$' 2>/dev/null)
+    done < <(printf '%s\n' "$FILTROS")
     case "$SUB" in
-      log|show|diff) CMD=("${GITBASE[@]}" "$SUB" --no-ext-diff --no-textconv ${REST[@]+"${REST[@]}"}) ;;
+      diff) CMD=("${GITBASE[@]}" diff --no-ext-diff --no-textconv ${REST[@]+"${REST[@]}"}) ;;
       *) CMD=("${GITBASE[@]}" "$SUB" ${REST[@]+"${REST[@]}"}) ;;
     esac ;;
   curl)
@@ -175,15 +178,10 @@ case "$VERBO" in
   *) recusa "verbo '$VERBO' fora da allowlist" ;;
 esac
 
-TO=""
-[ "${PENDENTES_PREDICATE_TIMEOUT_IMPL:-}" = perl ] || TO="$(command -v timeout || command -v gtimeout || true)"
-if [ -n "$TO" ]; then
-  "$TO" -k 1 "$TMO" "${CMD[@]}" >/dev/null 2>&1 </dev/null; rc=$?
-elif command -v perl >/dev/null 2>&1; then
-  perl -e 'alarm shift; exec {$ARGV[0]} @ARGV; exit($!{ENOENT} ? 127 : 126)' "$TMO" "${CMD[@]}" >/dev/null 2>&1 </dev/null; rc=$?
-else
-  echo "pendentes-predicate: nem timeout nem perl no PATH" >&2; exit 3
-fi
+# O que a descoberta de filtros gastou sai do prazo do comando (SECONDS conta desde o arranque do script).
+RESTA=$((TMO - SECONDS)); [ "$RESTA" -ge 1 ] || RESTA=1
+exige_prazo
+com_prazo "$RESTA" "${CMD[@]}" >/dev/null 2>&1; rc=$?
 
 case "$rc" in
   0) [ "$MEANING" = open-on-success ] && echo aberto || echo fechado ;;
