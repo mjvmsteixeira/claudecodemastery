@@ -3,6 +3,8 @@
 #
 # Uso:  pendentes-ledger.sh path   --cwd <dir>
 #       pendentes-ledger.sh append --cwd <dir>   (TSV de pendentes-scan.sh no stdin)
+#       pendentes-ledger.sh read   --cwd <dir>   (stdout: id · estado · classe · confiança · título)
+#       pendentes-ledger.sh merge  --cwd <dir>   (stdin: TSV id · campo · valor; stdout: itens alterados)
 # Ledger: ~/.prumo/pendentes/<basename>-<sha12>.md, sha12 = 12 primeiros hex do sha256 do caminho
 #   absoluto do projecto. Identidade é o caminho, nunca o nome da pasta. Fora de qualquer repo.
 # append: anexa os blocos cujo id (p- + 6 primeiros caracteres de bloco_chave, a função do scan)
@@ -11,11 +13,19 @@
 #   A linha de metadados leva `papel` (user|assistant) e `chave` (16 hex de bloco_chave, para distinguir colisão de repetição).
 #   Os itens novos são anexados por ordem de data (o ficheiro continua append-only).
 #   Só cria e anexa: nunca apaga nem reescreve o que já lá está.
+# read: um item malformado é avisado em stderr e saltado; os bons saem na mesma. Só lê o cabeçalho e a linha
+#   de metadados; o corpo citado nunca é partido por separadores.
+# merge: altera só os campos nomeados dos itens nomeados; o resto do ficheiro fica byte a byte igual.
+#   Campos: estado classe confiança (na linha de metadados) e prova razão porquê predicado (linha `- campo: valor`
+#   própria; valor vazio apaga a linha). Estados: por-triar aberto resolvido descartado (`indeterminado` é do relatório,
+#   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão`, no item ou no mesmo lote.
+#   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
+#   <ledger>.anterior. resolvido/descartado -> aberto ganha `- reaberto: <data>`. Sem alterações: não reescreve.
 set -uo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pendentes-scan.sh"
 
-uso() { echo "uso: pendentes-ledger.sh {path|append} --cwd <dir>" >&2; exit 2; }
+uso() { echo "uso: pendentes-ledger.sh {path|append|read|merge} --cwd <dir>" >&2; exit 2; }
 [ $# -ge 1 ] || uso
 CMD="$1"; shift
 CWD=""
@@ -25,7 +35,7 @@ while [ $# -gt 0 ]; do
     *) uso ;;
   esac
 done
-case "$CMD" in path|append) ;; *) uso ;; esac
+case "$CMD" in path|append|read|merge) ;; *) uso ;; esac
 [ -n "$CWD" ] || uso
 command -v python3 >/dev/null 2>&1 || { echo "pendentes-ledger: python3 não encontrado no PATH" >&2; exit 3; }
 
@@ -37,6 +47,159 @@ SHA12="$(printf '%s' "$CWD" | shasum -a 256 | cut -c1-12)"
 LEDGER="$HOME/.prumo/pendentes/$NOME-$SHA12.md"
 
 if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
+
+# read e merge: o ficheiro é tratado como bytes separados por \n e só as linhas de cabeçalho/metadados de um item
+# são decodificadas; o resto atravessa intacto.
+IFS= read -r -d '' PY_LEDGER <<'PYEOF'
+import sys, re, os, shutil, unicodedata, datetime
+modo, ledger = sys.argv[1], sys.argv[2]
+ESTADOS = ("por-triar", "aberto", "resolvido", "descartado")
+INLINE = ("estado", "classe", "confiança")
+EXTRA = ("prova", "razão", "porquê", "predicado")
+CONF = ("alta", "média", "baixa", "—")
+CAB = re.compile(rb"^### (p-[0-9a-f]{6}) \xc2\xb7 ")
+INI = re.compile(rb"^### p-[0-9a-f]{6}(?: |$)")
+
+def dec(b): return b.decode("utf-8", "surrogateescape")
+def enc(t): return t.encode("utf-8", "surrogateescape")
+
+def limpa(t):
+    t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") or c == "\t" else c
+                for c in t if unicodedata.category(c) not in ("Cc", "Cf") or c == "\t")
+    return " ".join(t.split())
+
+def itens(linhas):
+    """[(inicio, fim)] de cada item `### p-…`; o item acaba na linha antes do próximo `### ` ou no fim."""
+    r, i = [], 0
+    while i < len(linhas):
+        if INI.match(linhas[i]):
+            j = i + 1
+            while j < len(linhas) and not linhas[j].startswith(b"### "):
+                j += 1
+            r.append((i, j)); i = j
+        else:
+            i += 1
+    return r
+
+def meta(linhas, i, j):
+    """índice da linha `- estado:` antes de `- bloco:` (o corpo é sempre `> `), ou None."""
+    for k in range(i + 1, j):
+        if linhas[k].startswith(b"- estado: "): return k
+        if linhas[k].startswith(b"- bloco:"): return None
+    return None
+
+def campos(texto):
+    d = {}
+    for seg in texto[2:].split(" · "):
+        if ": " in seg:
+            k, v = seg.split(": ", 1); d.setdefault(k, v)
+    return d
+
+dados = open(ledger, "rb").read()
+linhas = dados.split(b"\n")
+
+if modo == "read":
+    for i, j in itens(linhas):
+        m = CAB.match(linhas[i]); k = meta(linhas, i, j)
+        if not m or k is None:
+            print("pendentes-ledger: item malformado na linha %d (%s): ignorado" % (i + 1, dec(linhas[i])[:60]), file=sys.stderr)
+            continue
+        f = campos(dec(linhas[k]))
+        titulo = dec(linhas[i][m.end():]).replace("\t", " ")
+        print("\t".join([dec(m.group(1)), f.get("estado", "—"), f.get("classe", "—"), f.get("confiança", "—"), titulo]))
+    for n, l in enumerate(linhas):
+        if l.startswith(b"### ") and not INI.match(l):
+            print("pendentes-ledger: cabeçalho que não é item na linha %d: ignorado" % (n + 1), file=sys.stderr)
+    sys.exit(0)
+
+# ---- merge
+def recusa(msg):
+    print("pendentes-ledger: merge recusado: " + msg + " (nada foi escrito)", file=sys.stderr); sys.exit(2)
+
+pedido = {}   # id -> {campo: valor}, ordem de chegada
+for n, l in enumerate(sys.stdin.read().split("\n"), 1):
+    if not l.strip(): continue
+    p = l.split("\t", 2)
+    if len(p) != 3: recusa("linha %d não é id<TAB>campo<TAB>valor" % n)
+    id_, campo, valor = p[0].strip(), p[1].strip(), limpa(p[2])
+    if not re.fullmatch(r"p-[0-9a-f]{6}", id_): recusa("linha %d: id inválido '%s'" % (n, id_))
+    if campo not in INLINE + EXTRA: recusa("linha %d: campo desconhecido ou não alterável '%s'" % (n, campo))
+    if campo in INLINE:
+        if not valor: recusa("linha %d: %s vazio (%s)" % (n, campo, id_))
+        if " · " in valor: recusa("linha %d: %s contém o separador" % (n, campo))
+    if campo == "estado":
+        if valor == "indeterminado": recusa("%s: `indeterminado` é resultado de uma corrida, não estado do ledger" % id_)
+        if valor not in ESTADOS: recusa("%s: estado inválido '%s'" % (id_, valor))
+    if campo == "confiança" and valor not in CONF: recusa("%s: confiança inválida '%s'" % (id_, valor))
+    pedido.setdefault(id_, {})[campo] = valor
+
+pos = {}
+for i, j in itens(linhas):
+    m = CAB.match(linhas[i])
+    if m: pos.setdefault(dec(m.group(1)), []).append((i, j))
+hoje = datetime.date.today().isoformat()
+subst = {}    # inicio -> (fim, novas linhas)
+for id_, ch in pedido.items():
+    if id_ not in pos: recusa("id %s não existe no ledger" % id_)
+    if len(pos[id_]) != 1: recusa("id %s aparece em %d itens" % (id_, len(pos[id_])))
+    i, j = pos[id_][0]; k = meta(linhas, i, j)
+    if k is None: recusa("item %s sem linha de metadados" % id_)
+    item = linhas[i:j]; k -= i
+    f = campos(dec(item[k])); antes = f.get("estado")
+    segs = dec(item[k]).split(" · ")
+    for campo in INLINE:
+        if campo not in ch: continue
+        rot = "- estado: " if campo == "estado" else campo + ": "
+        for s in range(len(segs)):
+            if segs[s].startswith(rot):
+                if segs[s] != rot + ch[campo]: segs[s] = rot + ch[campo]
+                break
+        else:
+            segs.append(campo + ": " + ch[campo])
+    item[k] = enc(" · ".join(segs))
+    extra = dict((c, v) for c, v in ch.items() if c in EXTRA)
+    if ch.get("estado") == "aberto" and antes in ("resolvido", "descartado"):
+        extra["reaberto"] = hoje
+    b = next((x for x in range(k + 1, len(item)) if item[x].startswith(b"- bloco:")), k + 1)
+    for campo, valor in extra.items():
+        rot = enc("- %s: " % campo)
+        for x in range(k + 1, b):
+            if item[x].startswith(rot):
+                if valor: item[x] = rot + enc(valor)
+                else: del item[x]; b -= 1
+                break
+        else:
+            if valor: item.insert(b, rot + enc(valor)); b += 1
+    f = campos(dec(item[k]))
+    tem = lambda c: any(l.startswith(enc("- %s: " % c)) and l[len(c) + 4:].strip() for l in item[k + 1:b])
+    if f.get("estado") == "resolvido" and not tem("prova"): recusa("%s: `resolvido` sem `prova`" % id_)
+    if f.get("estado") == "descartado" and not tem("razão"): recusa("%s: `descartado` sem `razão`" % id_)
+    if item != linhas[i:j]: subst[i] = (j, item)
+
+if not subst:
+    print(0); sys.exit(0)
+saida = []; i = 0
+while i < len(linhas):
+    if i in subst:
+        j, novo = subst[i]; saida.extend(novo); i = j
+    else:
+        saida.append(linhas[i]); i += 1
+shutil.copy2(ledger, ledger + ".anterior")
+tmp = ledger + ".novo"
+with open(tmp, "wb") as fh: fh.write(b"\n".join(saida))
+shutil.copymode(ledger, tmp)
+os.replace(tmp, ledger)
+print(len(subst))
+PYEOF
+
+if [ "$CMD" = read ] || [ "$CMD" = merge ]; then
+  if [ ! -f "$LEDGER" ]; then
+    if [ "$CMD" = read ]; then echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 0; fi
+    echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 1
+  fi
+  python3 -I -c "$PY_LEDGER" "$CMD" "$LEDGER"
+  exit $?
+fi
 
 # Uma linha por segmento do bloco (separador " ⏎ "), sem Cc nem Cf (RLO, espaço de largura zero, ...) e com
 # separadores tratados como espaço: o ledger é lido por pessoas.

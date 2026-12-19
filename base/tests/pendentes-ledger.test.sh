@@ -136,6 +136,139 @@ printf 'o3\t2026-12-06\tuser\t%s\no1\t2026-08-04\tuser\t%s\no2\t2026-10-24\tuser
 printf 'o0\t2026-01-01\tuser\t%s\n' "$(b64 "Falta decidir Z")" | run append --cwd "$T/ord" >/dev/null
 [ "$(grep '^- origem:' "$(run path --cwd "$T/ord")" | sed -n 4p | cut -c1-12)" = "- origem: o0" ] && ok "o que já lá está não é reordenado: o novo vai para o fim" || bad "append-only violado"
 
+# ---- read e merge
+# Fixture: 6 itens via append (um com `·` no corpo), lixo à mão, e um bloco de estado no fim do ficheiro.
+CWD7="$T/rm"; mkdir -p "$CWD7"
+RB1="Falta decidir A · com ponto médio · no corpo"
+RB2="Falta decidir B"; RB3="Falta decidir C"; RB4="Falta decidir D"; RB5="Falta decidir E · e mais"; RB6="Falta decidir F"
+{ i=1; for b in "$RB1" "$RB2" "$RB3" "$RB4" "$RB5" "$RB6"; do printf 'r%s\t2026-07-0%s\tuser\t%s\n' "$i" "$i" "$(b64 "$b")"; i=$((i+1)); done; } | run append --cwd "$CWD7" >/dev/null
+LR="$(run path --cwd "$CWD7")"
+# corpo com byte inválido e CR: tem de atravessar o merge intacto
+python3 -I - "$LR" <<'PY'
+import sys
+p = sys.argv[1]; d = open(p, "rb").read()
+for k in (b"C", b"E \xc2\xb7 e mais"):
+    d = d.replace(b"> Falta decidir " + k + b"\n", b"> Falta decidir " + k + b"\n> linha com \xff e \r no fim\r\n", 1)
+d += b"<!-- estado-varredura: x=1 -->\n"
+open(p, "wb").write(d)
+PY
+id_de() { grep '^### p-' "$LR" | sed -n "$1p" | cut -c5-12; }
+I1="$(id_de 1)"; I2="$(id_de 2)"; I3="$(id_de 3)"; I4="$(id_de 4)"; I5="$(id_de 5)"; I6="$(id_de 6)"
+
+# read: 6 linhas, 5 campos, título com `·` inteiro, corpo com `·` não influencia
+run read --cwd "$CWD7" >"$T/r1" 2>"$T/r1e"
+[ "$(wc -l <"$T/r1" | tr -d ' ')" = 6 ] && [ ! -s "$T/r1e" ] && ok "read: 6 itens, sem avisos" || bad "read: $(wc -l <"$T/r1") linhas, stderr: $(cat "$T/r1e")"
+[ "$(awk -F'\t' '{print NF}' "$T/r1" | sort -u)" = 5 ] && ok "read: cinco campos por linha (id estado classe confiança título)" || bad "read: nº de campos"
+[ "$(sed -n 1p "$T/r1")" = "$(printf '%s\tpor-triar\t—\t—\t%s' "$I1" "$RB1")" ] && ok "read: título com ' · ' fica inteiro" || bad "read: linha 1 = $(sed -n 1p "$T/r1")"
+# read com item malformado: os bons saem, aviso em stderr, exit 0
+cp "$LR" "$T/lr.bom"
+printf '### p-abcdef · sem metadados\n- origem: x\n\n### lixo\n' >> "$LR"
+run read --cwd "$CWD7" >"$T/r2" 2>"$T/r2e"; rc=$?
+[ "$rc" = 0 ] && [ "$(wc -l <"$T/r2" | tr -d ' ')" = 6 ] && grep -q 'malformado' "$T/r2e" && grep -q 'não é item' "$T/r2e" && ok "read: item malformado avisado em stderr, os 6 bons devolvidos, exit 0" || bad "read malformado (rc=$rc, $(wc -l <"$T/r2") linhas, stderr: $(cat "$T/r2e"))"
+cp "$T/lr.bom" "$LR"
+run read --cwd "$T/nao-existe" >/dev/null 2>&1; [ $? = 0 ] && [ ! -e "$(run path --cwd "$T/nao-existe")" ] && ok "read sem ledger: exit 0 e não cria nada" || bad "read sem ledger"
+
+# merge: muda o estado de um item; o resto fica byte-idêntico (cmp nas partes que não mudaram)
+cp "$LR" "$T/antes"
+n="$(printf '%s\testado\taberto\n%s\tclasse\tcompromisso\n%s\tconfiança\talta\n' "$I3" "$I3" "$I3" | run merge --cwd "$CWD7")"
+[ "$n" = 1 ] && ok "merge: três campos do mesmo item contam como 1 item alterado" || bad "merge: contador '$n'"
+python3 -I - "$T/antes" "$LR" "$I3" <<'PY' && ok "merge: bytes antes e depois do item nomeado idênticos (cmp por intervalo), item alterado só na linha de metadados" || bad "merge: preservação byte a byte falhou"
+import sys, re
+a = open(sys.argv[1], "rb").read(); b = open(sys.argv[2], "rb").read(); id_ = sys.argv[3].encode()
+ini = a.index(b"### " + id_ + b" ")
+fim = a.index(b"\n### ", ini) + 1
+cauda = len(a) - fim
+assert b[:ini] == a[:ini], "prefixo"
+assert b[len(b) - cauda:] == a[fim:], "sufixo"
+ia, ib = a[ini:fim], b[ini:len(b) - cauda]
+assert ia != ib
+# dentro do item: só a linha de metadados muda; o corpo (com \xff e \r) é igual
+assert ia[ia.index(b"- bloco:"):] == ib[ib.index(b"- bloco:"):], "corpo"
+assert ia.split(b"\n")[0] == ib.split(b"\n")[0], "cabeçalho"
+assert b"\xff" in ib and b"\r\n" in ib and b"<!-- estado-varredura: x=1 -->" in b
+PY
+for i in 1 2 4 5 6; do eval "id=\$I$i"; python3 -I - "$T/antes" "$LR" "$id" <<'PY' || bad "item $id não ficou byte-idêntico"
+import sys
+def item(f, id_):
+    d = open(f, "rb").read(); i = d.index(b"### " + id_.encode() + b" ")
+    j = d.find(b"\n### ", i); return d[i:] if j < 0 else d[i:j + 1]
+sys.exit(0 if item(sys.argv[1], sys.argv[3]) == item(sys.argv[2], sys.argv[3]) else 1)
+PY
+done; ok "merge: os 5 itens não nomeados byte-idênticos um a um"
+[ "$(awk '/^### /{exit} {print}' "$T/antes" | cksum)" = "$(awk '/^### /{exit} {print}' "$LR" | cksum)" ] && ok "merge: cabeçalho do ficheiro intacto" || bad "cabeçalho do ficheiro"
+[ -f "$LR.anterior" ] && cmp -s "$LR.anterior" "$T/antes" && ok "merge: cópia do ledger anterior em .anterior, igual ao original" || bad "sem cópia anterior"
+[ "$(run read --cwd "$CWD7" | awk -F'\t' -v i="$I3" '$1==i{print $2 "|" $3 "|" $4}')" = "aberto|compromisso|alta" ] && ok "merge: read devolve o estado, classe e confiança novos" || bad "read após merge"
+
+# Idempotência: repetir o mesmo merge não altera nada, não duplica e não reescreve
+cp "$LR" "$T/dep1"; rm -f "$LR.anterior"
+n="$(printf '%s\testado\taberto\n%s\tclasse\tcompromisso\n' "$I3" "$I3" | run merge --cwd "$CWD7")"
+[ "$n" = 0 ] && cmp -s "$LR" "$T/dep1" && [ ! -e "$LR.anterior" ] && [ "$(grep -c '^### p-' "$LR")" = 6 ] && ok "merge repetido: 0 alterados, ficheiro igual, sem nova cópia, sem duplicar" || bad "merge repetido (n=$n)"
+
+# Recusas: resolvido sem prova, descartado sem razão: exit 2 e NADA escrito (nem a cópia)
+cp "$LR" "$T/pre"
+printf '%s\testado\tresolvido\n' "$I1" | run merge --cwd "$CWD7" >"$T/m1" 2>"$T/m1e"; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && [ ! -e "$LR.anterior" ] && grep -q 'prova' "$T/m1e" && ok "resolvido sem prova: recusado (exit 2), ficheiro intacto, nada escrito" || bad "resolvido sem prova (rc=$rc)"
+printf '%s\testado\tdescartado\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>"$T/m2e"; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && [ ! -e "$LR.anterior" ] && grep -q 'razão' "$T/m2e" && ok "descartado sem razão: recusado (exit 2), ficheiro intacto" || bad "descartado sem razão (rc=$rc)"
+printf '%s\testado\tresolvido\n%s\tprova\t   \n' "$I1" "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "prova só com espaços não conta como prova" || bad "prova vazia aceite (rc=$rc)"
+# recusa atómica: um lote com um item válido e um inválido não aplica o válido
+printf '%s\tclasse\tcompromisso\n%s\testado\tresolvido\n' "$I2" "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "lote com uma recusa: o item válido também não é aplicado" || bad "lote parcial (rc=$rc)"
+printf '%s\testado\tindeterminado\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "indeterminado não é estado do ledger: recusado" || bad "indeterminado aceite (rc=$rc)"
+printf 'p-ffffff\testado\taberto\n' | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "id inexistente: recusado, nada escrito" || bad "id inexistente (rc=$rc)"
+printf '%s\tpapel\tassistant\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "campo não alterável (papel): recusado" || bad "campo papel (rc=$rc)"
+printf 'lixo sem tabs\n' | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "linha de entrada malformada: recusada, nada escrito" || bad "entrada malformada (rc=$rc)"
+
+# O lado positivo: com prova passa; com razão passa
+n="$(printf '%s\testado\tresolvido\n%s\tprova\tteste verde em CI\n' "$I1" "$I1" | run merge --cwd "$CWD7" 2>"$T/m3e")"
+[ "$n" = 1 ] && grep -q '^- prova: teste verde em CI$' "$LR" && [ "$(run read --cwd "$CWD7" | awk -F'\t' -v i="$I1" '$1==i{print $2}')" = resolvido ] && ok "resolvido com prova no mesmo lote: passa, linha '- prova:' gravada" || bad "resolvido com prova (n=$n, $(cat "$T/m3e"))"
+n="$(printf '%s\testado\tdescartado\n%s\trazão\tfora do âmbito do projecto\n' "$I2" "$I2" | run merge --cwd "$CWD7")"
+[ "$n" = 1 ] && grep -q '^- razão: fora do âmbito do projecto$' "$LR" && ok "descartado com razão: passa" || bad "descartado com razão (n=$n)"
+# prova já no item: um merge posterior que só mexe noutro campo não é recusado
+n="$(printf '%s\tclasse\trisco\n' "$I1" | run merge --cwd "$CWD7")"; [ "$n" = 1 ] && ok "item resolvido com prova já gravada aceita outros campos" || bad "prova existente ignorada (n=$n)"
+# retirar a prova de um resolvido é recusado
+cp "$LR" "$T/pre2"
+printf '%s\tprova\t\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$LR" "$T/pre2" && ok "apagar a prova de um resolvido: recusado" || bad "prova apagada (rc=$rc)"
+
+# Reabertura: resolvido -> aberto ganha reaberto: <data>; a prova antiga fica
+HOJE="$(date +%F)"
+n="$(printf '%s\testado\taberto\n' "$I1" | run merge --cwd "$CWD7")"
+[ "$n" = 1 ] && grep -q "^- reaberto: $HOJE\$" "$LR" && [ "$(run read --cwd "$CWD7" | awk -F'\t' -v i="$I1" '$1==i{print $2}')" = aberto ] && grep -q '^- prova: teste verde em CI$' "$LR" && ok "resolvido -> aberto: fica aberto, ganha '- reaberto: <data>' e conserva a prova" || bad "reabertura (n=$n)"
+n="$(printf '%s\testado\taberto\n' "$I1" | run merge --cwd "$CWD7")"
+[ "$n" = 0 ] && [ "$(grep -c '^- reaberto:' "$LR")" = 1 ] && ok "reabrir de novo um item já aberto: sem segunda linha reaberto" || bad "reaberto duplicado (n=$n)"
+printf '%s\testado\tresolvido\n%s\tprova\tbis\n' "$I1" "$I1" | run merge --cwd "$CWD7" >/dev/null
+printf '%s\testado\taberto\n' "$I1" | run merge --cwd "$CWD7" >/dev/null
+[ "$(grep -c '^- reaberto:' "$LR")" = 1 ] && ok "segunda reabertura do mesmo item: uma só linha reaberto (actualizada)" || bad "reaberto acumulado"
+
+# Ledger real do tamanho do verdadeiro: 120 itens, um nomeado, o resto igual
+CWD8="$T/grande"; mkdir -p "$CWD8"
+python3 -I - "$T/grande.tsv" <<'PY'
+import sys, base64
+with open(sys.argv[1], "w") as f:
+    for i in range(120):
+        b = "Falta decidir o ponto %d da lista · com separador %s" % (i, "x" * (i % 40))
+        f.write("g%d\t2026-07-%02d\tuser\t%s\n" % (i, 1 + i % 28, base64.b64encode(b.encode()).decode()))
+PY
+run append --cwd "$CWD8" <"$T/grande.tsv" >/dev/null; LG="$(run path --cwd "$CWD8")"
+cp "$LG" "$T/g.antes"; G60="$(grep '^### p-' "$LG" | sed -n 60p | cut -c5-12)"
+printf '%s\testado\taberto\n' "$G60" | run merge --cwd "$CWD8" >/dev/null
+python3 -I - "$T/g.antes" "$LG" <<'PY' && ok "120 itens: exactamente 1 mudou, 119 itens e todo o resto byte-idênticos" || bad "ledger grande"
+import sys
+a = open(sys.argv[1], "rb").read().split(b"\n### "); b = open(sys.argv[2], "rb").read().split(b"\n### ")
+assert len(a) == len(b)
+d = [i for i in range(len(a)) if a[i] != b[i]]
+assert len(d) == 1, d
+PY
+
+# HOME real
+[ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
+
 # Argumentos
 run bogus --cwd "$CWD" >/dev/null 2>&1; [ $? = 2 ] && ok "subcomando desconhecido: exit 2" || bad "subcomando"
 run path >/dev/null 2>&1; [ $? = 2 ] && ok "sem --cwd: exit 2" || bad "sem --cwd"
