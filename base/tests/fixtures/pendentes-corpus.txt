@@ -35,7 +35,7 @@ O que falta, por ordem:
 4. **Limpeza:** removo as 4 cópias de trabalho e mostro-te as decisões que tomei por ti.
 
 ===== [2025-03-07] assistant · PENDENCIA
-Ficou de fora, de propósito:
+Ficam de fora, de propósito:
 - **Pasta principal:** está noutro ramo, de outra sessão, com 3 ficheiros alterados por gravar.
 - **Versões antigas na cache:** são removidas pela própria ferramenta e podem estar em uso.
 - **Rascunhos de Janeiro em `notas/rascunhos/`:** pertencem a outro plano.
@@ -82,10 +82,10 @@ Em aberto: a rotação da chave do robô a **30 de Maio**, e a reconstrução do
 Falta só `/actualizar lumen-core` + `/recarregar`. Com os ficheiros de exemplo validados por ti, ficam em aberto: o **inventário `TAB-X-*`**, a **rotação da chave** por volta de 30 de Maio, e o **`acessos-temp.json` com a chave de administração em disco**, que a tua regra marca como pendente para o cofre da empresa.
 
 ===== [2025-03-15] user · PENDENCIA
-Já fechei o validador de campos. Escrevi no registo que a migração das alcunhas só entra quando existir a segunda cópia da base, e fica por fazer na fase 2 ou 3. Entretanto repara no relatório mensal: a coluna dos totais está desalinhada.
+Já fechei o validador de campos. O que falta é a migração das alcunhas, e só entra com a segunda cópia da base; escrevi no registo que fica por fazer na fase 2 ou 3. Entretanto repara no relatório mensal: a coluna dos totais está desalinhada.
 
 ===== [2025-03-18] assistant · NEGATIVO
-## Ficam de fora, correctamente
+## Ficam de fora, de propósito
 Os outros 8 são operacionais ou por-projecto, não de arranque: `/exportar`, `/importar`, `/arquivar`, `/limpar-cache`, e os quatro de domínio (`facturas`, `stock`, `devolucoes`, `fornecedores`). Um assistente de arranque que os listasse viraria índice do catálogo, que é o que o `/resumo-catalogo` já faz.
 As 3 skills sem comando homónimo são gatilhos de linguagem natural para fluxos operacionais. Fora do âmbito, e já decidido assim na ronda anterior.
 
@@ -96,4 +96,4 @@ Da lista P1 a P6 não falta nada. Os 6 itens estão fechados e verificados: o va
 O pedido HTTP fica pendente na fila até ao tempo limite de 30 s, e só depois devolve o erro de ligação. É o comportamento esperado do cliente, descrito no manual da biblioteca, e o teste `fila_expira` já o cobre. O ficheiro fica aberto durante a escrita e é fechado no bloco `finally`.
 
 ===== [2025-03-15] user · NEGATIVO
-status? o que falta?
+Voltei ao projecto depois do fim de semana. status? o que falta? Diz-me se o validador de campos já fechou e se a migração das alcunhas já entrou na segunda cópia da base. Entretanto repara no relatório mensal: a coluna dos totais está desalinhada.
