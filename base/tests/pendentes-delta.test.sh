@@ -17,9 +17,9 @@ tsv() { printf '%s\t%s\t—\t—\ttítulo\n' "$@"; }
 tsv p-000001 por-triar p-000002 aberto p-000003 aberto p-000004 resolvido p-000005 descartado p-000006 aberto > "$T/a"
 tsv p-000001 aberto p-000002 resolvido p-000003 caducado p-000004 aberto p-000005 aberto p-000006 aberto p-000007 por-triar > "$T/d"
 r="$(bash "$DELTA" "$T/a" "$T/d")"
-[ "$r" = "antes=6 agora=7 novos=1 sairam=0 resolveram=1 caducaram=1 descartaram=0 reabriram=2 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
+[ "$r" = "antes=6 agora=7 novos=1 novos_abertos=0 sairam=0 triados=1 resolveram=1 caducaram=1 descartaram=0 reabriram=2 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
 r="$(bash "$DELTA" "$T/a" "$T/a")"
-case "$r" in *"novos=0 sairam=0 resolveram=0 caducaram=0 descartaram=0 reabriram=0"*"mudou=0") ok "dois instantâneos iguais: mudou=0";; *) bad "iguais: $r";; esac
+case "$r" in *"novos=0 novos_abertos=0 sairam=0 triados=0 resolveram=0 caducaram=0 descartaram=0 reabriram=0"*"mudou=0") ok "dois instantâneos iguais: mudou=0";; *) bad "iguais: $r";; esac
 tsv p-000001 aberto p-000002 aberto > "$T/c"; tsv p-000001 aberto > "$T/e"
 r="$(bash "$DELTA" "$T/c" "$T/e")"
 case "$r" in *"sairam=1"*"mudou=1") ok "item que saiu do ledger conta como mudança";; *) bad "sairam: $r";; esac
@@ -28,7 +28,7 @@ r="$(bash "$DELTA" "$T/f" "$T/g")"
 case "$r" in *"descartaram=1"*"mudou=1") ok "descartaram";; *) bad "descartaram: $r";; esac
 : > "$T/vazio"
 r="$(bash "$DELTA" "$T/vazio" "$T/f")"
-case "$r" in "antes=0 agora=2 novos=2"*) ok "antes vazio: tudo é novo";; *) bad "antes vazio: $r";; esac
+case "$r" in "antes=0 agora=2 novos=2 novos_abertos=2"*) ok "antes vazio: tudo é novo";; *) bad "antes vazio: $r";; esac
 r="$(bash "$DELTA" "$T/inexistente" "$T/vazio")"
 case "$r" in "antes=0 agora=0 novos=0"*"mudou=0") ok "ficheiros em falta contam como vazios";; *) bad "em falta: $r";; esac
 tsv p-000001 aberto > "$T/h"; tsv p-000001 aberto > "$T/i"
@@ -37,6 +37,25 @@ bash "$DELTA" "$T/h" >/dev/null 2>&1; [ "$?" = 2 ] && ok "um só argumento: exit
 tsv p-000001 aberto p-000002 aberto p-000003 aberto > "$T/j"; : > "$T/k"
 r="$(bash "$DELTA" "$T/j" "$T/k")"
 case "$r" in *"sairam=3"*"mudou=1") ok "ledger esvaziado: sairam=3";; *) bad "esvaziado: $r";; esac
+
+# A triagem conta: três por-triar que passam a aberto não são «nada mudou»
+tsv p-000001 por-triar p-000002 por-triar p-000003 por-triar > "$T/t1"; tsv p-000001 aberto p-000002 aberto p-000003 aberto > "$T/t2"
+r="$(bash "$DELTA" "$T/t1" "$T/t2")"
+case "$r" in *"novos=0"*"triados=3"*"por_triar=0 abertos=3"*"mudou=1") ok "triagem sem blocos novos: triados=3, mudou=1";; *) bad "triagem: $r";; esac
+tsv p-000001 por-triar p-000002 por-triar > "$T/t3"
+r="$(bash "$DELTA" "$T/t3" "$T/t3")"
+case "$r" in *"triados=0"*"por_triar=2"*"mudou=0") ok "por-triar que continua por-triar: triados=0";; *) bad "por-triar parado: $r";; esac
+# Novos pelo estado final: um novo que a triagem fecha no mesmo run não é «aberto»
+tsv p-000001 aberto > "$T/n0"
+for est in caducado resolvido descartado; do
+  { tsv p-000001 aberto p-000002 "$est"; } > "$T/n1"
+  r="$(bash "$DELTA" "$T/n0" "$T/n1")"
+  case "$r" in *"novos=1 novos_abertos=0"*"mudou=1") ok "novo -> $est: novos=1, novos_abertos=0";; *) bad "novo -> $est: $r";; esac
+done
+{ tsv p-000001 aberto p-000002 caducado; } > "$T/n1"; r="$(bash "$DELTA" "$T/n0" "$T/n1")"
+case "$r" in *"caducaram=1"*) ok "novo -> caducado conta em caducaram";; *) bad "novo caducado: $r";; esac
+{ tsv p-000001 aberto p-000002 aberto; } > "$T/n1"; r="$(bash "$DELTA" "$T/n0" "$T/n1")"
+case "$r" in *"novos=1 novos_abertos=1"*) ok "novo -> aberto: novos_abertos=1";; *) bad "novo aberto: $r";; esac
 
 # `caducado` no ledger
 CWD="$T/proj"; mkdir -p "$CWD"
@@ -71,7 +90,18 @@ v="$(bash "$PRED" --meaning open-on-success --project-root "$CW2" -- test -e "$C
 [ "$v" = aberto ] && ok "ficheiro reposto: o predicado dá aberto" || bad "predicado após reposição: $v"
 printf '%s\testado\taberto\n' "$I2" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
 bash "$LEDGER" read --cwd "$CW2" > "$T/r2"
-grep -q "^- reaberto: $(date +%F)$" "$L2" && grep -q '^- prova: test -e saiu 1' "$L2" && ok "reabriu com '- reaberto: <data>' e a prova antiga mantida" || bad "reabertura sem nota ou sem prova"
+grep -q "^- reaberto: $(date +%F)$" "$L2" && grep -q '^- prova-anterior: test -e saiu 1' "$L2" && ! grep -q '^- prova: ' "$L2" && ok "reabriu com '- reaberto: <data>' e a prova antiga movida para prova-anterior" || bad "reabertura sem nota ou prova não movida"
+cp "$L2" "$T/pre3"
+printf '%s\testado\tresolvido\n' "$I2" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$L2" "$T/pre3" && ok "reaberto não volta a resolvido com a prova do facto desmentido" || bad "prova antiga satisfez a guarda (rc=$rc)"
+n="$(printf '%s\testado\tresolvido\n%s\tprova\tteste novo, 2.ª medição\n' "$I2" "$I2" | bash "$LEDGER" merge --cwd "$CW2")"
+[ "$n" = 1 ] && grep -q '^- prova: teste novo' "$L2" && grep -q '^- prova-anterior: test -e saiu 1' "$L2" && ok "com prova nova volta a resolvido, e o rasto fica" || bad "prova nova (n=$n)"
+# descartado reaberto: a razão antiga também não vale
+I3="$I2"; printf '%s\testado\taberto\n' "$I3" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
+printf '%s\testado\tdescartado\n%s\trazão\tfora do âmbito\n' "$I3" "$I3" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
+printf '%s\testado\taberto\n' "$I3" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
+printf '%s\testado\tdescartado\n' "$I3" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && grep -q '^- razão-anterior: fora do âmbito' "$L2" && [ "$(grep -c '^- prova-anterior: ' "$L2")" = 1 ] && grep -q '^- prova-anterior: teste novo' "$L2" && ok "descartado reaberto: razão movida, nova razão exigida" || bad "razão antiga satisfez a guarda (rc=$rc)"
 r="$(bash "$DELTA" "$T/r1" "$T/r2")"
 case "$r" in *"resolveram=0"*"reabriram=1"*"abertos=1"*"mudou=1") ok "delta conta reabriram=1";; *) bad "delta da reabertura: $r";; esac
 

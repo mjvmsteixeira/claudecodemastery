@@ -66,7 +66,7 @@ import sys, re, os, shutil, unicodedata, datetime
 modo, ledger = sys.argv[1], os.path.realpath(sys.argv[2])
 ESTADOS = ("por-triar", "aberto", "resolvido", "descartado", "caducado")
 INLINE = ("estado", "classe", "confiança")
-EXTRA = ("prova", "razão", "prazo", "porquê", "predicado")
+EXTRA = ("prova", "razão", "prazo", "porquê", "predicado", "prova-anterior", "razão-anterior")
 CONF = ("alta", "média", "baixa", "—")
 CAB = re.compile(rb"^### (p-[0-9a-f]{6}) \xc2\xb7 ")
 INI = re.compile(rb"^### p-[0-9a-f]{6}(?: |$)")
@@ -238,6 +238,14 @@ for id_, ch in pedido.items():
     if ch.get("estado") == "aberto" and antes in ("resolvido", "descartado"):
         extra["reaberto"] = hoje
     b = next((x for x in range(k + 1, len(item)) if item[x].startswith(b"- bloco:")), k + 1)
+    if ch.get("estado") == "aberto" and antes in ("resolvido", "descartado"):
+        for velho, novo in (("prova", "prova-anterior"), ("razão", "razão-anterior")):
+            rv, rn = enc("- %s: " % velho), enc("- %s: " % novo)
+            if any(item[x].startswith(rv) for x in range(k + 1, b)):
+                for x in range(b - 1, k, -1):
+                    if item[x].startswith(rn): del item[x]; b -= 1
+                for x in range(k + 1, b):
+                    if item[x].startswith(rv): item[x] = rn + item[x][len(rv):]
     for campo, valor in extra.items():
         rot = enc("- %s: " % campo)
         for x in range(k + 1, b):
@@ -297,7 +305,7 @@ if [ ! -e "$LEDGER" ]; then
   {
     printf '# Pendentes — %s\n\n' "$CWD"
     printf '> Mudar o campo `estado` à mão é respeitado (incluindo `descartado`, com a razão numa linha `- razão: <texto>` no item; a prova de `resolvido` vai em `- prova: <texto>`).\n'
-    printf '> Apagar um bloco faz o item voltar na corrida seguinte, como novo: o ledger é a memória.\n\n'
+    printf '> Apagar um bloco não o recupera: a varredura incremental já viu essa sessão. Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro.\n\n'
   } > "$LEDGER"
 fi
 [ -z "$(tail -c1 "$LEDGER")" ] || printf '\n' >> "$LEDGER"

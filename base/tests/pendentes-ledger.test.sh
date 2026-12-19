@@ -241,7 +241,7 @@ printf '%s\tprova\t\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
 # Reabertura: resolvido -> aberto ganha reaberto: <data>; a prova antiga fica
 HOJE="$(date +%F)"
 n="$(printf '%s\testado\taberto\n' "$I1" | run merge --cwd "$CWD7")"
-[ "$n" = 1 ] && grep -q "^- reaberto: $HOJE\$" "$LR" && [ "$(run read --cwd "$CWD7" | awk -F'\t' -v i="$I1" '$1==i{print $2}')" = aberto ] && grep -q '^- prova: teste verde em CI$' "$LR" && ok "resolvido -> aberto: fica aberto, ganha '- reaberto: <data>' e conserva a prova" || bad "reabertura (n=$n)"
+[ "$n" = 1 ] && grep -q "^- reaberto: $HOJE\$" "$LR" && [ "$(run read --cwd "$CWD7" | awk -F'\t' -v i="$I1" '$1==i{print $2}')" = aberto ] && grep -q '^- prova-anterior: teste verde em CI$' "$LR" && ! grep -q '^- prova: teste verde em CI$' "$LR" && ok "resolvido -> aberto: fica aberto, ganha '- reaberto: <data>' e a prova passa a prova-anterior" || bad "reabertura (n=$n)"
 n="$(printf '%s\testado\taberto\n' "$I1" | run merge --cwd "$CWD7")"
 [ "$n" = 0 ] && [ "$(grep -c '^- reaberto:' "$LR")" = 1 ] && ok "reabrir de novo um item já aberto: sem segunda linha reaberto" || bad "reaberto duplicado (n=$n)"
 printf '%s\testado\tresolvido\n%s\tprova\tbis\n' "$I1" "$I1" | run merge --cwd "$CWD7" >/dev/null

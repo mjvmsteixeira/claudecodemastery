@@ -22,11 +22,11 @@ A triagem fica gravada no ledger (`SKILL.md`, passo 8), por isso há com que com
 
 | Situação | Como se reconhece | A linha diz |
 |---|---|---|
-| primeira corrida | `antes=0` | «Primeira corrida neste projecto: N sessões varridas, K blocos registados.» N e K saem da varredura completa (ver «Os três números»). |
-| corrida com anterior | `antes` maior que 0, `modo=incremental` | `mudou=1`: «Desde a corrida anterior: fecharam X, abriram Y (blocos novos), reabriram Z, caducaram W.» `mudou=0`: «Nada mudou desde a corrida anterior: ITENS blocos no ledger, A abertos.» |
+| primeira corrida | `antes=0` e `modo=completa` | «Primeira corrida neste projecto: N sessões varridas, K blocos registados.» N e K saem da varredura completa (ver «Os três números»). |
+| corrida com anterior | `antes` maior que 0, `modo=incremental` | `mudou=1`: «Desde a corrida anterior: triados T, fecharam X, abriram Y (blocos novos abertos), reabriram Z, caducaram W.» `mudou=0`: «Nada mudou desde a corrida anterior: ITENS blocos no ledger, A abertos» e, se `por_triar` for maior que 0, «e P por triar». |
 | ledger anterior sem estado de varredura | `antes` maior que 0, `modo=completa` | como a anterior, com a frase «as N sessões foram revarridas por inteiro: o ledger vinha de antes do estado incremental.» |
 
-«Fecharam» é `resolveram`, «abriram» é `novos`, «reabriram» é `reabriram` (um `resolvido` que o predicado voltou a dar `aberto`, ou um estado mudado à mão), «caducaram» é `caducaram`. Só se escrevem os que são maiores que 0; `descartaram` e `sairam` acrescentam-se do mesmo modo quando o são. Os totais por estado (`abertos`, `resolvidos`, `caducados`, `descartados`, `por_triar`) saem da mesma linha de `pendentes-delta.sh`.
+«Triados» é `triados` (itens `por-triar` que a triagem desta corrida classificou), «fecharam» é `resolveram`, «abriram» é `novos_abertos` (blocos novos que acabaram `aberto`; um novo que a triagem fechou, caducou ou descartou na mesma corrida conta em `resolveram`, `caducaram` ou `descartaram`, nunca em «abriram»; os que ficaram `por-triar` só se dizem por `novos`), «reabriram» é `reabriram` (um `resolvido` que o predicado voltou a dar `aberto`, ou um estado mudado à mão), «caducaram» é `caducaram`. Só se escrevem os que são maiores que 0; `descartaram` e `sairam` acrescentam-se do mesmo modo quando o são. Casos fora da tabela: `antes=0` com `modo=incremental` (ledger esvaziado à mão com o estado a ficar) não é primeira corrida; diz-se «o ledger estava vazio» e as sessões já vistas não são relidas (apagar o bloco `<!-- estado-varredura -->` força a releitura). Os totais por estado (`abertos`, `resolvidos`, `caducados`, `descartados`, `por_triar`) saem da mesma linha de `pendentes-delta.sh`.
 
 **O que o ledger não sabe, e por isso o relatório não diz:**
 
