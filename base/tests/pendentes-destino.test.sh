@@ -11,7 +11,8 @@ bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 TAB="$(printf '\t')"
 n=0
 novo() { n=$((n+1)); P="$T/p$n"; mkdir -p "$P"; }
-run() { bash "$DEST" --cwd "$1" 2>/dev/null; }
+run() { bash "$DEST" --cwd "$1" 2>/dev/null | cut -f1,2; }
+runc() { bash "$DEST" --cwd "$1" 2>/dev/null; }
 esperar() { # esperar <descrição> <obtido> <esperado>
   [ "$2" = "$3" ] && ok "$1" || bad "$1 (obtido: $2 · esperado: $3)"
 }
@@ -87,17 +88,32 @@ cat > "$P/CLAUDE.md" <<'EOT'
 `docs/` fica fora do git.
 EOT
 esperar "palavra-chave sozinha, o caminho está na linha seguinte: nenhum" "$(run "$P")" "nenhum"
-novo; mkdir -p "$P/docs"
-printf 'O backlog vive num sítio que ainda não decidimos; `docs/` é só specs.\n' > "$P/CLAUDE.md"
-esperar "o caminho depois de pontuação de frase não é o declarado" "$(run "$P")" "nenhum"
-printf 'O backlog (ver tópicos) tem `docs/` como parente.\n' > "$P/CLAUDE.md"
-esperar "o caminho depois de parêntesis não é o declarado" "$(run "$P")" "nenhum"
-printf 'O backlog dos tópicos — mais `docs/` no resto.\n' > "$P/CLAUDE.md"
-esperar "o caminho depois de travessão não é o declarado" "$(run "$P")" "nenhum"
-printf 'O backlog v3 e a fusão tópicos entre repositórios e o resto do que se discutiu aqui ontem a tarde `docs/`\n' > "$P/CLAUDE.md"
-esperar "o caminho a mais de 80 bytes da palavra-chave não é o declarado" "$(run "$P")" "nenhum"
-printf 'O backlog está descrito em [docs/](docs/) hoje.\n' > "$P/CLAUDE.md"
-esperar "ligação markdown não é um caminho declarado" "$(run "$P")" "nenhum"
+# Gap e pontuação: o candidato é um FICHEIRO real (notas.md) e BACKLOG.md também existe, por isso aceitar dá
+# `declarado notas.md` e recusar dá `backlog`. Assim cada recusa é mesmo do gap e não do tipo do alvo.
+novo; : > "$P/notas.md"; : > "$P/BACKLOG.md"
+decl() { printf '%s\n' "$1" > "$P/CLAUDE.md"; run "$P"; }
+esperar "controlo: backlog é notas.md entre crases, aceite" "$(decl 'O backlog é `notas.md`')" "declarado${TAB}$P/notas.md"
+for amostra in 'O backlog vive num sítio por decidir; `notas.md` é outra coisa.' 'O backlog (ver tópicos) tem `notas.md` ao lado.' \
+  'O backlog dos tópicos — mais `notas.md` no resto.' 'O backlog dos tópicos – mais `notas.md` no resto.' 'O backlog [x] tem `notas.md` ao lado.' \
+  'O backlog | `notas.md`' 'O backlog? `notas.md`' 'O backlog! `notas.md`' 'O backlog acabou. `notas.md`' 'O backlog em docs/x e `notas.md`'; do
+  esperar "pontuação no gap recusa: $amostra" "$(decl "$amostra")" "backlog${TAB}$P/BACKLOG.md"
+done
+for amostra in 'O backlog: `notas.md`' 'O backlog, que é `notas.md`' 'O **backlog** é `notas.md`' 'O backlog = `notas.md`'; do
+  esperar "gap sem pontuação de frase aceita: $amostra" "$(decl "$amostra")" "declarado${TAB}$P/notas.md"
+done
+# Fronteira dos 80 bytes: gap = tudo entre a palavra-chave e a crase de abertura
+pad() { local i out=""; for ((i=0;i<$1;i++)); do out="$out$2"; done; printf '%s' "$out"; }
+esperar "gap de 80 bytes aceita" "$(decl "O backlog $(pad 79 a)\`notas.md\`")" "declarado${TAB}$P/notas.md"
+esperar "gap de 81 bytes recusa" "$(decl "O backlog $(pad 80 a)\`notas.md\`")" "backlog${TAB}$P/BACKLOG.md"
+esperar "gap com 39 «é» e um «a» (80 bytes) aceita" "$(decl "O backlog $(pad 39 é)a\`notas.md\`")" "declarado${TAB}$P/notas.md"
+esperar "gap com 40 «é» (81 bytes; 41 em caracteres) recusa: «é» conta 2" "$(decl "O backlog $(pad 40 é)\`notas.md\`")" "backlog${TAB}$P/BACKLOG.md"
+esperar "gap de 79 «a» e um «é» (82 bytes) recusa" "$(decl "O backlog $(pad 79 a)é\`notas.md\`")" "backlog${TAB}$P/BACKLOG.md"
+esperar "sem crases: palavra a seguir aceita" "$(decl 'O backlog é notas.md')" "declarado${TAB}$P/notas.md"
+esperar "sem crases: depois de pontuação recusa" "$(decl 'O backlog; ver notas.md')" "backlog${TAB}$P/BACKLOG.md"
+esperar "sem crases: gap de 80 bytes aceita" "$(decl "O backlog $(pad 78 a) notas.md")" "declarado${TAB}$P/notas.md"
+esperar "sem crases: gap de 81 bytes recusa" "$(decl "O backlog $(pad 79 a) notas.md")" "backlog${TAB}$P/BACKLOG.md"
+esperar "palavra-chave sem nada na linha, caminho na seguinte" "$(printf 'O backlog\n`notas.md`\n' > "$P/CLAUDE.md"; run "$P")" "backlog${TAB}$P/BACKLOG.md"
+
 mkdir -p "$P/docs/claude"; : > "$P/docs/claude/s.md"
 printf 'backlog v3 + fusão, ver [docs/claude/s.md](docs/claude/s.md) para o resto\n' > "$P/CLAUDE.md"
 esperar "prosa com «backlog» e um ficheiro que existe ao lado: nenhum" "$(run "$P")" "nenhum"
@@ -122,18 +138,17 @@ novo; printf 'O registo de decisões é `docs/nao-existe/`\n' > "$P/CLAUDE.md"
 esperar "caminho que não existe e nada mais: nenhum" "$(run "$P")" "nenhum"
 novo; mkdir -p "$P/docs/pasta"; : > "$P/BACKLOG.md"
 printf 'O backlog é `docs/pasta/`\n' > "$P/CLAUDE.md"
-esperar "backlog que é um directório: cai para o backlog por convenção" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+esperar "backlog que é um directório: nenhum, não cai para o BACKLOG.md" "$(run "$P")" "nenhum"
 novo; mkdir -p "$P/docs/pasta"
 printf 'O registo de decisões é `docs/pasta/`\n' > "$P/CLAUDE.md"
 esperar "registo de decisões que é um directório que existe: aceite" "$(run "$P")" "declarado${TAB}$P/docs/pasta"
 novo; : > "$P/BACKLOG.md"; : > "$P/CLAUDE.md"
 esperar "CLAUDE.md vazio: cai para o backlog" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
-printf 'O registo de decisões é ``\nO backlog é ` `\nO backlog é `a b.md`\nO registo de decisões é `$(x)`\n' > "$P/CLAUDE.md"
-esperar "crases vazias ou com formas que não são caminhos: cai para o backlog" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
-printf 'O registo de decisões é `docs/*`\n' > "$P/CLAUDE.md"
-esperar "glob não é caminho" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
-printf 'O backlog é `BACKLOG.md\n' > "$P/CLAUDE.md"
-esperar "crase sem fecho" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+for amostra in 'O registo de decisões é ``' 'O backlog é ` `' 'O backlog é `a b.md`' 'O registo de decisões é `$(x)`' 'O registo de decisões é `docs/*`' \
+  'O backlog é `BACKLOG.md' 'O backlog é [BACKLOG.md](BACKLOG.md)' 'O backlog é `docs//plan.md`' 'O backlog é `./BACKLOG.md/./x`'; do
+  printf '%s\n' "$amostra" > "$P/CLAUDE.md"
+  esperar "declaração que não se honra dá nenhum, não o BACKLOG.md: $amostra" "$(run "$P")" "nenhum"
+done
 
 # --- Declaração perigosa: nenhum, nunca a fonte seguinte
 novo; mkdir -p "$P/docs/decisions" "$P/fora"; : > "$P/BACKLOG.md"; : > "$P/fora/ext.md"; : > "$T/ext$n.md"
@@ -152,7 +167,7 @@ esperar ".. mesmo que volte a entrar: nenhum" "$(run "$P")" "nenhum"
 printf 'O backlog é `..`\n' > "$P/CLAUDE.md"
 esperar "o directório pai: nenhum" "$(run "$P")" "nenhum"
 printf 'O registo de decisões é `.`\n' > "$P/CLAUDE.md"
-esperar "a raiz do projecto não é destino: cai para o backlog" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+esperar "a raiz do projecto não é destino: nenhum" "$(run "$P")" "nenhum"
 ln -s "$T/ext$n.md" "$P/fora/link.md"
 printf 'O backlog é `fora/link.md`\n' > "$P/CLAUDE.md"
 esperar "symlink de ficheiro que aponta para fora: nenhum" "$(run "$P")" "nenhum"
@@ -191,7 +206,7 @@ r="$(bash "$DEST" --cwd "$T/nao-existe" 2>/dev/null)"; rc=$?
 esperar "cwd inexistente: nenhum, exit 0" "$r:$rc" "nenhum:0"
 novo; : > "$P/BACKLOG.md"; ln -s "$P" "$T/atalho"
 esperar "cwd por symlink: caminho físico" "$(run "$T/atalho")" "backlog${TAB}$P/BACKLOG.md"
-r="$(cd "$P" && bash "$DEST" --cwd . 2>/dev/null)"; esperar "cwd relativo: caminho absoluto" "$r" "backlog${TAB}$P/BACKLOG.md"
+r="$(cd "$P" && bash "$DEST" --cwd . 2>/dev/null | cut -f1,2)"; esperar "cwd relativo: caminho absoluto" "$r" "backlog${TAB}$P/BACKLOG.md"
 novo; mkdir -p "$P/docs com espaço"; : > "$P/docs com espaço/BACKLOG.md"
 printf 'O backlog é `docs com espaço/BACKLOG.md`\n' > "$P/CLAUDE.md"
 esperar "caminho com espaços: não é caminho declarável" "$(run "$P")" "nenhum"
@@ -218,6 +233,76 @@ rm "$P/BACKLOG.md" "$P/CLAUDE.md"; mkdir -p "$P/rep3/.git"; ln -s "$T" "$P/rep3/
 esperar "um repositório abaixo com destino perigoso: nenhum" "$(run "$P")" "nenhum"
 novo; mkdir -p "$P/repo/.git/x"; : > "$P/repo/BACKLOG.md"; ln -s "$P/repo" "$P/atalho"
 esperar "cwd é um symlink para um repositório, que tem destino" "$(run "$P/atalho")" "backlog${TAB}$P/repo/BACKLOG.md"
+
+# --- Camada 1: o alvo tem de ser .md ou directório, e nunca .git, .env* nem CLAUDE.md (as sete amostras da revisão)
+novo; mkdir -p "$P/.git" "$P/src" "$P/docs"; : > "$P/.env"; : > "$P/.git/config"; : > "$P/src/a.py"; : > "$P/docs/plan.md"; : > "$P/package.json"; : > "$P/BACKLOG.md"
+decl() { printf '%s\n' "$1" > "$P/CLAUDE.md"; run "$P"; }
+esperar "amostra 1: .env" "$(decl 'Segredos nunca no backlog nem em `.env`')" "nenhum"
+esperar "amostra 2: .git/config" "$(decl 'backlog em `.git/config`')" "nenhum"
+esperar "amostra 3: o próprio CLAUDE.md" "$(decl 'O registo de decisões não está no `CLAUDE.md`')" "nenhum"
+esperar "amostra 4: src/a.py" "$(decl 'backlog: nunca `src/a.py`')" "nenhum"
+esperar "package.json" "$(decl 'O backlog é `package.json`')" "nenhum"
+esperar "amostra 5: prosa com .md real passa a camada 1 (a camada 2 mostra a linha)" "$(decl 'Sem backlog, ver `docs/plan.md`')" "declarado${TAB}$P/docs/plan.md"
+esperar "amostra 6: comentário HTML não é declaração" "$(decl '<!-- backlog `docs/plan.md` -->')" "backlog${TAB}$P/BACKLOG.md"
+esperar ".env.md também recusado" "$(: > "$P/.env.md"; decl 'O backlog é `.env.md`')" "nenhum"
+esperar "ENV em maiúsculas e CLAUDE.md em minúsculas recusados" "$(decl 'O backlog é `claude.md`')" "nenhum"
+esperar "CLAUDE.md numa subpasta também" "$(mkdir -p "$P/sub"; : > "$P/sub/CLAUDE.md"; decl 'O backlog é `sub/CLAUDE.md`')" "nenhum"
+esperar "directório .git" "$(decl 'O registo de decisões é `.git/`')" "nenhum"
+ln -s ../.git/config "$P/docs/atalho.md"
+esperar "symlink .md que aponta para .git/config" "$(decl 'O backlog é `docs/atalho.md`')" "nenhum"
+ln -s ../CLAUDE.md "$P/docs/instr.md"
+esperar "symlink .md que aponta para o CLAUDE.md" "$(decl 'O backlog é `docs/instr.md`')" "nenhum"
+esperar "alvo recusado inexistente cai para a fonte seguinte" "$(decl 'O backlog é `nao-existe.py`')" "backlog${TAB}$P/BACKLOG.md"
+# --- Camada 2: a linha que justificou o declarado e a raiz saem na saída
+r="$(printf 'Sem backlog, ver `docs/plan.md`\n' > "$P/CLAUDE.md"; runc "$P")"
+esperar "saída declarado: tipo, caminho, raiz e linha" "$r" "declarado${TAB}$P/docs/plan.md${TAB}$P${TAB}Sem backlog, ver \`docs/plan.md\`"
+r="$(printf '\t**O backlog:**\t`docs/plan.md`  \r\n' > "$P/CLAUDE.md"; runc "$P")"
+esperar "a linha vai sem tabs, sem espaços nas pontas e sem CR" "$r" "declarado${TAB}$P/docs/plan.md${TAB}$P${TAB}**O backlog:** \`docs/plan.md\`"
+r="$(printf 'O backlog é `docs/plan.md` %s\n' "$(pad 300 x)" > "$P/CLAUDE.md"; runc "$P" | awk -F'\t' '{print length($4)}')"
+esperar "linha comprida cortada a 243 bytes" "$r" "243"
+rm "$P/CLAUDE.md"
+esperar "backlog por convenção: três colunas" "$(runc "$P")" "backlog${TAB}$P/BACKLOG.md${TAB}$P"
+novo; mkdir -p "$P/repo/.git"; : > "$P/repo/BACKLOG.md"
+esperar "a raiz de um repositório abaixo do cwd vem na saída" "$(runc "$P")" "backlog${TAB}$P/repo/BACKLOG.md${TAB}$P/repo"
+
+# --- Comentários HTML
+novo; : > "$P/BACKLOG.md"; : > "$P/notas.md"
+decl() { printf '%s\n' "$1" > "$P/CLAUDE.md"; run "$P"; }
+esperar "comentário numa linha" "$(decl 'x <!-- O backlog é `notas.md` --> y')" "backlog${TAB}$P/BACKLOG.md"
+esperar "texto fora do comentário na mesma linha continua a contar" "$(decl 'O backlog é `notas.md` <!-- nota -->')" "declarado${TAB}$P/notas.md"
+esperar "comentário antes da declaração na mesma linha" "$(decl '<!-- nota --> O backlog é `notas.md`')" "declarado${TAB}$P/notas.md"
+printf '<!--\nO backlog é `notas.md`\n-->\n' > "$P/CLAUDE.md"
+esperar "comentário em várias linhas" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+printf '<!--\nO backlog é `notas.md`\n-->\nO backlog é `BACKLOG.md`\n' > "$P/CLAUDE.md"
+esperar "depois do comentário em várias linhas volta a contar" "$(run "$P")" "declarado${TAB}$P/BACKLOG.md"
+printf '<!-- sem fecho\nO backlog é `notas.md`\n' > "$P/CLAUDE.md"
+esperar "comentário sem fecho esconde o resto" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+
+# --- Cercas de código
+novo; : > "$P/BACKLOG.md"; : > "$P/notas.md"
+printf '````\n```\nO backlog é `notas.md`\n```\n````\n' > "$P/CLAUDE.md"
+esperar "cerca de 4 crases com uma de 3 lá dentro: tudo é código" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+printf '````\n```\nx\n```\n````\nO backlog é `notas.md`\n' > "$P/CLAUDE.md"
+esperar "depois da cerca de 4 volta a contar" "$(run "$P")" "declarado${TAB}$P/notas.md"
+printf '> ```\n> O backlog é `notas.md`\n> ```\n' > "$P/CLAUDE.md"
+esperar "cerca dentro de citação" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+printf '~~~~\n~~~\nO backlog é `notas.md`\n~~~\n~~~~\n' > "$P/CLAUDE.md"
+esperar "cerca de tis" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+printf '```\nO backlog é `notas.md`\n~~~\nO backlog é `notas.md`\n```\n' > "$P/CLAUDE.md"
+esperar "uma cerca de tis não fecha uma de crases" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+printf '```sh\nx\n```\nO backlog é `notas.md`\n' > "$P/CLAUDE.md"
+esperar "cerca com linguagem e depois texto" "$(run "$P")" "declarado${TAB}$P/notas.md"
+printf '```\nO backlog é `notas.md`\n' > "$P/CLAUDE.md"
+esperar "cerca sem fecho esconde o resto" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+
+# --- Duas palavras-chave na mesma linha são tão ambíguas como em linhas diferentes
+novo; : > "$P/BACKLOG.md"; : > "$P/notas.md"; mkdir -p "$P/docs/decisions"
+esperar "backlog e registo de decisões com um caminho: nenhum" "$(decl 'O backlog e o registo de decisões vivem em `notas.md`')" "nenhum"
+esperar "duas palavras-chave, cada uma com o seu caminho: nenhum" "$(decl 'O backlog é `BACKLOG.md`, o registo de decisões é `docs/decisions/`')" "nenhum"
+esperar "a mesma palavra-chave duas vezes: nenhum" "$(decl 'O backlog, o nosso backlog, é `notas.md`')" "nenhum"
+esperar "só uma tem caminho: aceite" "$(decl 'Sobre o registo de decisões: o backlog; ver `notas.md`')" "backlog${TAB}$P/BACKLOG.md"
+esperar "BACKLOG.md entre crases não conta como segunda palavra-chave" "$(decl 'O backlog é `BACKLOG.md`')" "declarado${TAB}$P/BACKLOG.md"
+esperar "BACKLOG.md sem crases não conta como segunda palavra-chave" "$(decl 'O backlog é BACKLOG.md.')" "declarado${TAB}$P/BACKLOG.md"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

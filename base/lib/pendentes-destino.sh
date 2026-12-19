@@ -2,8 +2,10 @@
 # pendentes-destino.sh — onde é que um pendente promovido se escreve neste projecto.
 #
 # Uso:  pendentes-destino.sh --cwd <dir>
-# Saída (uma linha, exit 0):  <tipo><TAB><caminho absoluto>   ou   nenhum
-# Tipos, por esta precedência: o primeiro que existir ganha.
+# Saída (uma linha, exit 0):  <tipo><TAB><caminho absoluto><TAB><raiz do repositório>[<TAB><linha do CLAUDE.md>]   ou   nenhum
+# A quarta coluna só existe no tipo `declarado`: é a linha do CLAUDE.md que justificou o destino. O grep não sabe ler
+# prosa («sem backlog, ver X», «nunca em X» passam por declaração); quem escreve tem de mostrar essa linha e a raiz
+# ao utilizador antes de escrever. Tipos, por esta precedência (o primeiro que existir ganha):
 #   declarado      o que o CLAUDE.md da raiz nomear a seguir a «registo de decisões» ou «backlog»
 #   backlog        BACKLOG.md na raiz
 #   decisoes       docs/decisions/ (directório)
@@ -11,19 +13,19 @@
 #   nenhum         nada disto, ou não há certeza
 # Read-only: nunca cria nem escreve o destino nem o seu directório. Na dúvida, `nenhum`, nunca um palpite.
 #
-# O destino declarado só vale se tudo isto se cumprir (senão cai para a fonte seguinte, ou para `nenhum`):
-#   - a palavra-chave e o caminho estão na MESMA linha do CLAUDE.md, com no máximo 80 bytes de texto corrido
-#     entre os dois, sem pontuação de frase, parêntesis, travessão, barra nem outro caminho pelo meio.
-#     Linhas dentro de blocos de código e palavras-chave dentro de crases não contam.
-#   - o caminho vem entre crases (ou, sem crases, é a primeira palavra a seguir, com «/» ou terminada em .md),
-#     só com [A-Za-z0-9_./-], relativo, sem «..» nem componentes «.», e existe.
-#   - «backlog» exige ficheiro; «registo de decisões» aceita ficheiro ou directório.
-#   - cai para a fonte seguinte (declaração morta, não perigosa): caminho que não existe, tipo errado,
-#     vazio, forma que não é de caminho.
-#   - dá `nenhum` (declaração perigosa; não se adivinha à volta dela): caminho absoluto, `..`, ou que, depois de
-#     resolvidos os symlinks, sai do projecto — e duas linhas a declararem destinos diferentes.
 # Raiz: o --cwd; se não tem destino, os subdirectórios com .git (directório) imediatamente abaixo; nunca sobe. Um .git
 # ficheiro (worktree) não conta; dois repositórios com destino, ou um perigoso, dão `nenhum`.
+#
+# O destino declarado, extraído do CLAUDE.md da raiz:
+#   - palavra-chave e caminho na MESMA linha, com no máximo 80 bytes de texto corrido entre os dois, sem pontuação de
+#     frase, parêntesis, parêntesis rectos, travessão, barra nem outro caminho pelo meio. Contam-se fora de blocos de
+#     código (cercas de 3+ crases ou tis, também em citações), de comentários HTML e de crases.
+#   - o caminho vem entre crases (ou, sem crases, é a primeira palavra a seguir, com «/» ou terminada em .md).
+#   - cai para a fonte seguinte só a declaração que aponta para o que não existe.
+#   - dá `nenhum` tudo o resto que não se consegue honrar: forma que não é de caminho (espaços, glob, link markdown,
+#     «//», crases vazias ou sem fecho), caminho absoluto, `..`, que sai do projecto (symlinks resolvidos), a raiz,
+#     um directório onde se pede ficheiro, alvo que não é .md nem directório, alvo em .git, .env* ou o CLAUDE.md,
+#     duas palavras-chave com caminho na mesma linha, e duas linhas com destinos diferentes.
 # Exit 2: argumentos em falta.
 set -u
 CWD=""
@@ -36,14 +38,14 @@ done
 [ -n "$CWD" ] || { echo "uso: pendentes-destino.sh --cwd <dir>" >&2; exit 2; }
 nenhum() { [ -n "${1:-}" ] && echo "pendentes-destino: $1" >&2; echo nenhum; exit 0; }
 [ -d "$CWD" ] || nenhum "o --cwd não é um directório"
-CWDF="$(cd "$CWD" 2>/dev/null && pwd -P)" || nenhum "o --cwd não é acessível"
-descobrir() {
-  local ROOT="$1"
+CWDF="$(cd -P "$CWD" 2>/dev/null && pwd -P)" || nenhum "o --cwd não é acessível"
 
+descobrir() {
+  local ROOT="$1" f rc kind cand linha rel UNICO="" LINHA_U="" LINHAS
   # Resolve para o caminho físico (directórios por pwd -P; ficheiros seguindo os symlinks). Vazio se não existe.
   fisico() {
     local p="$1" n=0 t
-    if [ -d "$p" ]; then (cd "$p" 2>/dev/null && pwd -P); return; fi
+    if [ -d "$p" ]; then (cd -P "$p" 2>/dev/null && pwd -P); return; fi
     [ -e "$p" ] || return 0
     while [ -L "$p" ] && [ "$n" -lt 20 ]; do
       t="$(readlink "$p")"
@@ -51,25 +53,30 @@ descobrir() {
       n=$((n+1))
     done
     [ -L "$p" ] && return 0
-    if [ -d "$p" ]; then (cd "$p" 2>/dev/null && pwd -P); return; fi
+    if [ -d "$p" ]; then (cd -P "$p" 2>/dev/null && pwd -P); return; fi
     [ -f "$p" ] || return 0
-    printf '%s/%s\n' "$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)" "$(basename "$p")"
+    printf '%s/%s\n' "$(cd -P "$(dirname "$p")" 2>/dev/null && pwd -P)" "$(basename "$p")"
   }
-
-  # aceitar <relativo> <ficheiro|qualquer> → imprime o caminho físico; exit 0 aceite, 1 ausente/tipo errado, 2 perigoso
+  # recusado <caminho relativo em minúsculas>: .git, .env* e CLAUDE.md nunca são destino
+  recusado() { case "/$1/" in */.git/*|*/.env*|*/claude.md/) return 0;; esac; return 1; }
+  minusculas() { printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'; }
+  # aceitar <relativo> <ficheiro|qualquer> → imprime o caminho físico.
+  # exit 0 aceite · 1 não existe · 2 perigoso ou recusado · 3 existe mas o tipo não serve
   aceitar() {
     local rel="$1" quer="$2" f
+    recusado "$(minusculas "$rel")" && return 2
     [ -e "$ROOT/$rel" ] || return 1
     f="$(fisico "$ROOT/$rel")"
     [ -n "$f" ] || return 1
     case "$f" in "$ROOT"/*) ;; *) return 2;; esac
-    [ "$f" != "$ROOT" ] || return 1
-    if [ "$quer" = ficheiro ]; then [ -f "$f" ] || return 1; fi
+    recusado "$(minusculas "${f#"$ROOT"/}")" && return 2
+    if [ -f "$f" ]; then case "$(minusculas "$f")" in *.md) ;; *) return 2;; esac
+    elif [ ! -d "$f" ]; then return 3; fi
+    if [ "$quer" = ficheiro ] && [ ! -f "$f" ]; then return 3; fi
     printf '%s\n' "$f"
   }
-
   parar() { echo "pendentes-destino: $1" >&2; exit 4; }
-  emitir() { printf '%s\t%s\n' "$1" "$2"; exit 0; }
+  emitir() { printf '%s\t%s\t%s' "$1" "$2" "$ROOT"; [ -n "${3:-}" ] && printf '\t%s' "$3"; echo; exit 0; }
 
   # 1. declarado no CLAUDE.md
   if [ -f "$ROOT/CLAUDE.md" ] && [ -r "$ROOT/CLAUDE.md" ]; then
@@ -81,58 +88,84 @@ descobrir() {
         if (index(g, "—") || index(g, "–")) return 0
         return 1
       }
-      { sub(/\r$/, "") }
-      /^[ \t]*(```|~~~)/ { fence = !fence; next }
-      fence { next }
-      {
-        s = tolower($0); off = 0; pos = 0
-        while (match(s, /registo de decis(ões|oes)|registo adr|backlog/)) {
-          p = off + RSTART
-          if (crases(substr($0, 1, p - 1)) % 2 == 0) { pos = p; len = RLENGTH; break }
-          off = off + RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
-        }
-        if (!pos) next
-        kind = (substr($0, pos, len) ~ /^[Bb][Aa][Cc][Kk][Ll][Oo][Gg]$/) ? "ficheiro" : "qualquer"
-        rest = substr($0, pos + len); cand = ""
+      # "" não há declaração · "!" há, mas não é um caminho honrável · senão o candidato
+      function cand_de(rest,   i, r2, j, c, n, w, k, t, u, g) {
         i = index(rest, "`")
         if (i > 0) {
-          if (!gap_ok(substr(rest, 1, i - 1))) next
+          if (!gap_ok(substr(rest, 1, i - 1))) return ""
           r2 = substr(rest, i + 1); j = index(r2, "`")
-          if (!j) next
-          cand = substr(r2, 1, j - 1)
-        } else {
-          n = split(rest, w, /[ \t]+/); g = ""
-          for (k = 1; k <= n; k++) {
-            t = w[k]; if (t == "") continue
-            u = t; gsub(/^\*+|[*.,;:]+$/, "", u)
-            if (u ~ /^[A-Za-z0-9_.\/-]+$/ && (u ~ /\// || u ~ /\.md$/)) {
-              if (gap_ok(g)) cand = u
-              break
-            }
-            g = g " " t
-          }
+          if (!j) return "!"
+          c = substr(r2, 1, j - 1)
+          if (c == "" || c !~ /^[A-Za-z0-9_.\/-]+$/) return "!"
+          return c
         }
-        if (cand == "") next
-        print kind "\t" cand
+        n = split(rest, w, /[ \t]+/); g = ""
+        for (k = 1; k <= n; k++) {
+          t = w[k]; if (t == "") continue
+          if (t ~ /^\[/) return gap_ok(g " ") ? "!" : ""
+          u = t; gsub(/^\*+|[*.,;:]+$/, "", u)
+          if (u ~ /^[A-Za-z0-9_.\/-]+$/ && (u ~ /\// || u ~ /\.md$/)) return gap_ok(g " ") ? u : ""
+          g = g " " t
+        }
+        return ""
+      }
+      { sub(/\r$/, ""); L = $0 }
+      fence {
+        q = L; sub(/^[ \t>]*/, "", q)
+        if (substr(q, 1, 1) == fch && match(q, /^(`+|~+)/) && RLENGTH >= fl) { r = substr(q, RLENGTH + 1); if (r ~ /^[ \t]*$/) fence = 0 }
+        next
+      }
+      {
+        res = ""; rest = L
+        while (1) {
+          if (incom) { e = index(rest, "-->"); if (!e) { rest = ""; break }; rest = substr(rest, e + 3); incom = 0; continue }
+          b = index(rest, "<!--"); if (!b) { res = res rest; break }
+          res = res substr(rest, 1, b - 1); rest = substr(rest, b + 4); incom = 1
+        }
+        L = res
+        if (L ~ /^[ \t]*$/) next
+        q = L; sub(/^[ \t>]*/, "", q)
+        if (q ~ /^(```|~~~)/) { fch = substr(q, 1, 1); match(q, /^(`+|~+)/); fl = RLENGTH; fence = 1; next }
+      }
+      {
+        s = tolower(L); off = 0; nc = 0
+        while (match(s, /registo de decis(ões|oes)|registo adr|backlog/)) {
+          p = off + RSTART; len = RLENGTH
+          pre = (p > 1) ? substr(L, p - 1, 1) : " "; pos2 = substr(L, p + len, 2)
+          if (pre !~ /[A-Za-z0-9_.\/-]/ && pos2 !~ /^[A-Za-z0-9_\/-]/ && pos2 !~ /^\.[A-Za-z0-9]/ && crases(substr(L, 1, p - 1)) % 2 == 0) {
+            c = cand_de(substr(L, p + len))
+            if (c != "") { nc++; if (nc == 1) { C = c; K = (tolower(substr(L, p, len)) == "backlog") ? "ficheiro" : "qualquer" } }
+          }
+          off = off + RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
+        }
+        if (!nc) next
+        if (nc > 1) { K = "ambiguo"; C = "-" }
+        out = L; gsub(/[\001-\037\177]/, " ", out); sub(/^ +/, "", out); sub(/ +$/, "", out)
+        if (length(out) > 240) out = substr(out, 1, 240) "..."
+        print K "\t" C "\t" out
       }' "$ROOT/CLAUDE.md")"
-    UNICO=""
-    while IFS="$(printf '\t')" read -r kind cand; do
+    while IFS="$(printf '\t')" read -r kind cand linha; do
       [ -n "$kind" ] || continue
+      [ "$kind" != ambiguo ] || parar "CLAUDE.md tem duas palavras-chave com caminho na mesma linha"
       case "$cand" in /*|~*) parar "CLAUDE.md nomeia um caminho absoluto";; esac
-      case "$cand" in *[!A-Za-z0-9_./-]*) continue;; esac
+      case "$cand" in !|*[!A-Za-z0-9_./-]*) parar "CLAUDE.md nomeia um caminho que não se consegue honrar";; esac
       rel="${cand#./}"; rel="${rel%/}"
-      [ -n "$rel" ] || continue
-      case "/$rel/" in *//*|*/./*) continue;; */../*) parar "CLAUDE.md nomeia um caminho com «..»";; esac
+      case "/$rel/" in */../*) parar "CLAUDE.md nomeia um caminho com «..»";; esac
+      case "/$rel/" in *//*|*/./*) parar "CLAUDE.md nomeia um caminho que não se consegue honrar";; esac
+      [ -n "$rel" ] || parar "CLAUDE.md nomeia a raiz do projecto"
       f="$(aceitar "$rel" "$kind")"; rc=$?
-      [ "$rc" = 2 ] && parar "CLAUDE.md nomeia um caminho que sai do projecto"
-      [ "$rc" = 0 ] || continue
-      if [ -z "$UNICO" ]; then UNICO="$f"
+      case "$rc" in
+        0) ;;
+        1) continue;;
+        *) parar "CLAUDE.md nomeia um destino que não serve (fora do projecto, tipo errado, .git, .env ou CLAUDE.md)";;
+      esac
+      if [ -z "$UNICO" ]; then UNICO="$f"; LINHA_U="$linha"
       elif [ "$UNICO" != "$f" ]; then parar "CLAUDE.md declara dois destinos diferentes"
       fi
     done <<EOT
 $LINHAS
 EOT
-    [ -z "$UNICO" ] || emitir declarado "$UNICO"
+    [ -z "$UNICO" ] || emitir declarado "$UNICO" "$LINHA_U"
   fi
 
   # 2. 3. 4. fontes por convenção
@@ -150,8 +183,7 @@ EOT
   exit 3
 }
 
-# Raiz = o --cwd; se ele não tem destino, os subdirectórios com .git (directório) imediatamente abaixo. Um .git que é
-# ficheiro é um worktree e não conta. Dois repositórios abaixo com destino, ou um perigoso, dão `nenhum`.
+# Raiz = o --cwd; se este não tem destino, os subdirectórios com .git (directório) imediatamente abaixo.
 out="$(descobrir "$CWDF")"; rc=$?
 [ "$rc" = 0 ] && { echo "$out"; exit 0; }
 [ "$rc" = 4 ] && nenhum
