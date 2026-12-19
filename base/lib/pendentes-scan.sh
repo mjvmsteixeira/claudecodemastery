@@ -15,6 +15,7 @@
 #   id é conhecido (fase 5, payload do hook). LIMITAÇÃO: é uma heurística de mtime; uma sessão parada há mais
 #   de dois minutos já não é apanhada por ela e só --exclude-session a exclui.
 #   --mensagens: depuração, uma linha por mensagem (sessão, tipo, timestamp, texto com " ⏎ "), sem detecção.
+#   Exit 3: jq/python3/deteccao.md em falta, ou a extracção Python rebentou a meio (a varredura não aconteceu).
 #   --list-folders imprime só as pastas resolvidas. Sem pastas: stdout vazio, nota em stderr, exit 0.
 # Incremental: --state <ficheiro> é o TSV de `pendentes-ledger.sh state` (sessao · n · bytes · sha256 do prefixo · filtro);
 #   --state-out <ficheiro> recebe as linhas novas das sessões processadas (o ledger funde-as com `state --write`,
@@ -239,6 +240,10 @@ $PY_MAIN" "$MODO" "$PADROES_MD"
 PRC=("${PIPESTATUS[@]}")
 if [ -n "$STATE_OUT" ]; then
   if [ "${PRC[1]}" = 0 ]; then cat "$ROWS" > "$STATE_OUT"
-  else echo "pendentes-scan: a extracção falhou (exit ${PRC[1]}): estado não actualizado" >&2; fi
+  fi
+fi
+if [ "${PRC[1]}" != 0 ]; then
+  echo "pendentes-scan: a extracção falhou (exit ${PRC[1]}): a varredura não aconteceu, estado não actualizado" >&2
+  exit 3
 fi
 exit 0

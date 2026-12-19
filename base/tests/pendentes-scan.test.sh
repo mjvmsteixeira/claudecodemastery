@@ -317,5 +317,13 @@ printf 'x\n' > "$T/so"; bash "$SCRIPT" --cwd "$T/vazio" --projects-root "$T/root
 [ ! -s "$T/so" ] && ok "sem pastas: --state-out é esvaziado" || bad "--state-out ficou com conteúdo velho"
 bash "$SCRIPT" --cwd "$INC" --projects-root "$T/rootinc" --state-out "$T/nao/existe/so" >/dev/null 2>&1; [ $? = 2 ] && ok "--state-out não escrevível: exit 2" || bad "--state-out inválido"
 
+# extracção Python que rebenta: exit 3, nada de estado, nada de saída tranquila
+P3="$T/plug-py"; mkdir -p "$P3/lib" "$P3/skills/prumo-pendentes/references"
+cp "$SCRIPT" "$P3/lib/"; cp "$HERE/../skills/prumo-pendentes/references/deteccao.md" "$P3/skills/prumo-pendentes/references/"
+printf '```padroes\n(\n```\n' >> "$P3/skills/prumo-pendentes/references/deteccao.md"
+printf 'velho\n' > "$T/so"
+bash "$P3/lib/pendentes-scan.sh" --projects-root "$T/rootinc" --incluir-sessao-viva --cwd "$INC" --state-out "$T/so" >"$T/o3" 2>"$T/e3"; rc=$?
+[ "$rc" = 3 ] && [ ! -s "$T/so" ] && grep -q 'não aconteceu' "$T/e3" && ok "extracção Python rebenta: exit 3, nota em stderr, --state-out vazio" || bad "extracção rebentada: rc=$rc"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

@@ -40,15 +40,19 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" > "$S.in
     | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" append --cwd "$CWD" )
 RC=$?
 K="$(wc -l < "$T" | tr -d ' ')"
+if [ -s "$S.in" ]; then MODO=incremental; else MODO=completa; fi
 [ "$RC" = 0 ] && bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" --write < "$S"
+ITENS="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" read --cwd "$CWD" 2>/dev/null | wc -l | tr -d ' ')"
 rm -f "$T" "$S" "$S.in"
-echo "exit=$RC K=$K"
+echo "exit=$RC modo=$MODO K=$K ITENS=$ITENS"
 ```
 
-   A varredura é incremental: o `state` guarda, por sessão, quantas mensagens e quantos bytes já foram processados, com o sha256 desse prefixo e uma impressão do filtro. O estado só é gravado **depois** de o `append` correr bem (`RC` a 0): uma corrida falhada nunca marca nada como visto. Um ledger sem estado (anterior a esta fase) conta como «nunca varri» e a primeira corrida processa tudo. Se o hash, o tamanho ou a impressão do filtro não batem, a sessão é reprocessada inteira. **K = 0 numa corrida incremental significa «nada de novo desde a última corrida», não «nenhum pendente no projecto»**; os itens já registados continuam no ledger e o relatório lê-os de lá.
+   A varredura é incremental: o `state` guarda, por sessão, quantas mensagens e quantos bytes já foram processados, com o sha256 desse prefixo e uma impressão do filtro. O estado só é gravado **depois** de o `append` correr bem (`RC` a 0): uma corrida falhada nunca marca nada como visto. Um ledger sem estado (anterior a esta fase) conta como «nunca varri» e a primeira corrida processa tudo. Se o hash, o tamanho ou a impressão do filtro não batem, a sessão é reprocessada inteira. **Dois números, não um.** `K` são as linhas que o scan emitiu nesta corrida; `ITENS` são os itens que o ledger tem agora. O que `K` quer dizer depende de `modo`:
+   - `modo=completa` (o ledger não tinha estado): K é o inventário reconhecido nas sessões varridas, e a regra do recall fraco do relatório aplica-se a K.
+   - `modo=incremental`: K é só o **delta** desde a última corrida. `K=0` significa «nada de novo», nunca «não há pendentes», e a regra do recall fraco **não** se aplica a K; o denominador do relatório é `ITENS`. Os itens já registados continuam no ledger e o relatório lê-os de lá.
 
    O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. K (linhas do stdout do scan) é outra coisa e é o que o relatório usa. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
-   - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.
+   - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes, ou a extracção Python rebentou a meio. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.
    - **1** (do `append`): o scan correu, mas há linhas recusadas (base64 inválido, bloco vazio, colisão de id). As restantes foram registadas; nomear as recusadas ao utilizador.
 
    **K vazio não é K igual a zero.** Se o `mktemp` falhar, o `tee` não tem destino: sai `exit=1` com `K=` vazio. Um K vazio significa «não contei», e nessa corrida o relatório não escreve número de blocos nenhum — distingue-se assim do `exit=1` do `append`, que traz K preenchido. Medido nos dois casos, em bash 3.2 e 5.3.
