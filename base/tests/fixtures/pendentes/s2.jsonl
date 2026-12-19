@@ -1,0 +1,2 @@
+{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":"so uma mensagem"}}
+{"type":"assistant","timestamp":"2026-12-01T10:00:00Z","message":{"content":[{"type":"tool_use","name":"Bash"}]}}

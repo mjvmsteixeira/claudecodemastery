@@ -1,0 +1,5 @@
+{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":"decidimos usar X? fica pendente"}}
+{"type":"assistant","timestamp":"2026-12-01T10:00:00Z","message":{"content":[{"type":"text","text":"Fica para depois."},{"type":"tool_use","name":"Bash"}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:00Z","message":{"content":"ok"}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:00Z","message":{"content":[{"type":"text","text":"feito"}]}}
+{"type":"summary","summary":"x"}
