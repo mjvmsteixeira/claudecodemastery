@@ -52,7 +52,7 @@ if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
 # são decodificadas; o resto atravessa intacto.
 IFS= read -r -d '' PY_LEDGER <<'PYEOF'
 import sys, re, os, shutil, unicodedata, datetime
-modo, ledger = sys.argv[1], sys.argv[2]
+modo, ledger = sys.argv[1], os.path.realpath(sys.argv[2])
 ESTADOS = ("por-triar", "aberto", "resolvido", "descartado")
 INLINE = ("estado", "classe", "confiança")
 EXTRA = ("prova", "razão", "porquê", "predicado")
@@ -217,7 +217,7 @@ mkdir -p "$(dirname "$LEDGER")"
 if [ ! -e "$LEDGER" ]; then
   {
     printf '# Pendentes — %s\n\n' "$CWD"
-    printf '> Mudar o campo `estado` à mão é respeitado (incluindo `descartado`, com a razão).\n'
+    printf '> Mudar o campo `estado` à mão é respeitado (incluindo `descartado`, com a razão numa linha `- razão: <texto>` no item; a prova de `resolvido` vai em `- prova: <texto>`).\n'
     printf '> Apagar um bloco faz o item voltar na corrida seguinte, como novo: o ledger é a memória.\n\n'
   } > "$LEDGER"
 fi

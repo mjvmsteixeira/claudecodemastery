@@ -268,6 +268,16 @@ d = [i for i in range(len(a)) if a[i] != b[i]]
 assert len(d) == 1, d
 PY
 
+# Ledger que é symlink: o merge escreve no alvo e o link sobrevive
+CWD9="$T/sl"; mkdir -p "$CWD9" "$T/alvo"; LS="$(run path --cwd "$CWD9")"; mkdir -p "$(dirname "$LS")"
+printf 's1\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir S")" | run append --cwd "$CWD9" >/dev/null
+mv "$LS" "$T/alvo/real.md"; ln -s "$T/alvo/real.md" "$LS"
+IS="$(grep '^### p-' "$T/alvo/real.md" | cut -c5-12)"
+n="$(printf '%s\tclasse\tinfra\n' "$IS" | run merge --cwd "$CWD9")"
+[ "$n" = 1 ] && [ -L "$LS" ] && [ ! -L "$T/alvo/real.md" ] && grep -q 'classe: infra' "$T/alvo/real.md" && [ -f "$T/alvo/real.md.anterior" ] && [ ! -e "$LS.novo" ] && ok "ledger symlink: o alvo recebe a alteração, o link sobrevive, .anterior ao lado do alvo" || bad "symlink (n=$n)"
+printf 'h\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir H")" | run append --cwd "$T/novo-cab" >/dev/null
+grep -q -- '- razão: <texto>' "$(run path --cwd "$T/novo-cab")" && ok "cabeçalho de ledger novo diz o formato da razão" || bad "cabeçalho sem formato da razão"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 
