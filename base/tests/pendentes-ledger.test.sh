@@ -209,6 +209,8 @@ cp "$LR" "$T/pre"
 printf '%s\testado\tresolvido\n' "$I1" | run merge --cwd "$CWD7" >"$T/m1" 2>"$T/m1e"; rc=$?
 [ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && [ ! -e "$LR.anterior" ] && grep -q 'prova' "$T/m1e" && ok "resolvido sem prova: recusado (exit 2), ficheiro intacto, nada escrito" || bad "resolvido sem prova (rc=$rc)"
 printf '%s\testado\tdescartado\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>"$T/m2e"; rc=$?
+grep -q -- '- razão: <texto>' "$T/m2e" && grep -q 'mesmo lote' "$T/m2e" && ok "mensagem de recusa diz onde escrever a razão" || bad "mensagem sem saída: $(cat "$T/m2e")"
+printf '%s\testado\tresolvido\n' "$I1" | run merge --cwd "$CWD7" >/dev/null 2>"$T/m2p"; grep -q -- '- prova: <texto>' "$T/m2p" && ok "mensagem de recusa diz onde escrever a prova" || bad "mensagem da prova"
 [ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && [ ! -e "$LR.anterior" ] && grep -q 'razão' "$T/m2e" && ok "descartado sem razão: recusado (exit 2), ficheiro intacto" || bad "descartado sem razão (rc=$rc)"
 printf '%s\testado\tresolvido\n%s\tprova\t   \n' "$I1" "$I1" | run merge --cwd "$CWD7" >/dev/null 2>&1; rc=$?
 [ "$rc" = 2 ] && cmp -s "$LR" "$T/pre" && ok "prova só com espaços não conta como prova" || bad "prova vazia aceite (rc=$rc)"

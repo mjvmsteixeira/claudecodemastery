@@ -172,8 +172,8 @@ for id_, ch in pedido.items():
             if valor: item.insert(b, rot + enc(valor)); b += 1
     f = campos(dec(item[k]))
     tem = lambda c: any(l.startswith(enc("- %s: " % c)) and l[len(c) + 4:].strip() for l in item[k + 1:b])
-    if f.get("estado") == "resolvido" and not tem("prova"): recusa("%s: `resolvido` sem `prova`" % id_)
-    if f.get("estado") == "descartado" and not tem("razão"): recusa("%s: `descartado` sem `razão`" % id_)
+    if f.get("estado") == "resolvido" and not tem("prova"): recusa("%s: `resolvido` sem `prova` registada; escreve-a numa linha `- prova: <texto>` no item, ou envia-a no mesmo lote (id<TAB>prova<TAB>texto)" % id_)
+    if f.get("estado") == "descartado" and not tem("razão"): recusa("%s: `descartado` sem `razão` registada; escreve-a numa linha `- razão: <texto>` no item (prosa solta não conta), ou envia-a no mesmo lote (id<TAB>razão<TAB>texto)" % id_)
     if item != linhas[i:j]: subst[i] = (j, item)
 
 if not subst:
