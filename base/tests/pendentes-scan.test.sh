@@ -29,13 +29,13 @@ out="$(run --cwd "$T/vazio" 2>"$T/err")"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ] && [ -s "$T/err" ] && ok "sem pasta: exit 0, stdout vazio, stderr com nota" || bad "sem pasta (rc=$rc)"
 
 # Extracção
-out="$(run --cwd "$T/proj" 2>/dev/null)"
+out="$(run --cwd "$T/proj" --mensagens 2>/dev/null)"
 printf '%s\n' "$out" | grep -q '^s2'"$(printf '\t')" && bad "s2 (1 mensagem) contribuiu" || ok "s2 descartada"
 printf '%s\n' "$out" | grep -q '^{"type":' && bad "linha JSON crua na saída" || ok "sem JSON cru"
 n1="$(printf '%s\n' "$out" | grep -c '^s1'"$(printf '\t')")"
 [ "$n1" = 4 ] && ok "s1 com 4 linhas" || bad "s1 linhas=$n1"
 printf '%s\n' "$out" | grep -q '^s3'"$(printf '\t')" && ok "s3 (archived) identificada como s3" || bad "s3 em falta"
-out2="$(run --cwd "$T/proj" --exclude-session s1 2>/dev/null)"
+out2="$(run --cwd "$T/proj" --mensagens --exclude-session s1 2>/dev/null)"
 printf '%s\n' "$out2" | grep -q '^s1'"$(printf '\t')" && bad "s1 não excluída" || ok "--exclude-session remove s1"
 printf '%s\n' "$out2" | grep -q '^s3'"$(printf '\t')" && printf '%s\n' "$out2" | grep -q '^s4'"$(printf '\t')" && ok "s3 e s4 mantidas" || bad "s3/s4 perdidas"
 printf '%s\n' "$out" | grep -q '^s5' && bad "s5 ancestral extraída" || ok "s5 fora"
@@ -50,13 +50,87 @@ done
 PATH=/nonexistent "$BASH_BIN" "$SCRIPT" --cwd "$T/proj" --projects-root "$T/root" >"$T/o" 2>"$T/err"; rc=$?
 [ "$rc" != 0 ] && [ -s "$T/err" ] && [ ! -s "$T/o" ] && ok "sem jq: exit $rc e nota em stderr" || bad "sem jq (rc=$rc)"
 cp "$FIX/s6.jsonl" "$T/root/$S/"
-out="$(run --cwd "$T/proj" 2>/dev/null | grep -c "^s6$(printf '\t')")"
+out="$(run --cwd "$T/proj" --mensagens 2>/dev/null | grep -c "^s6$(printf '\t')")"
 [ "$out" = 3 ] && ok "s6: mensagens válidas todas extraídas apesar de elementos malformados" || bad "s6 linhas=$out (esperado 3)"
 cp "$FIX/s4.jsonl" "$T/root/$S/ilegivel.jsonl"; chmod 000 "$T/root/$S/ilegivel.jsonl"
-out="$(run --cwd "$T/proj" 2>"$T/err")"
+out="$(run --cwd "$T/proj" --mensagens 2>"$T/err")"
 grep -q 'ilegivel' "$T/err" && ok "ficheiro recusado pelo jq nomeado em stderr" || bad "sem nota para ilegivel"
 printf '%s\n' "$out" | grep -q "^s1$(printf '\t')" && ok "scan continua nos outros ficheiros" || bad "scan parou"
 chmod 644 "$T/root/$S/ilegivel.jsonl"
+
+# Detecção e dedupe
+b64d() { base64 -d 2>/dev/null || base64 -D; }
+TAB="$(printf '\t')"
+CORPUS="$HERE/fixtures/pendentes-corpus.txt"
+mkdir -p "$T/fx" "$T/root2/$(enc "$T/det")" "$T/det"
+awk -v d="$T/fx" '/^===== \[/ { n++; f=sprintf("%s/%03d", d, n); hdr=$0; sub(/^===== \[/,"",hdr);
+    print substr(hdr,1,10) > (f ".data"); split(hdr, a, " "); print a[2] > (f ".papel");
+    print (hdr ~ / · PENDENCIA$/ ? "PENDENCIA" : "NEGATIVO") > (f ".marca"); next }
+  n > 0 { print > (f ".txt") }' "$CORPUS"
+DET="$T/root2/$(enc "$T/det")"
+nb="$(ls "$T/fx"/*.marca | wc -l | tr -d ' ')"
+for m in "$T"/fx/*.marca; do
+  b="${m%.marca}"; id="f$(basename "$b")"
+  { jq -nc --rawfile t "$b.txt" --arg r "$(cat "$b.papel")" --arg ts "$(cat "$b.data")T10:00:00.000Z" '{type:$r,timestamp:$ts,message:{content:$t}}'
+    jq -nc --arg ts "$(cat "$b.data")T10:01:00.000Z" '{type:"user",timestamp:$ts,message:{content:"ok"}}'; } > "$DET/$id.jsonl"
+done
+run2() { bash "$SCRIPT" --projects-root "$T/root2" --cwd "$T/det" "$@"; }
+saida="$(run2 2>/dev/null)"
+caught=0; falsos=0; falta=""
+for m in "$T"/fx/*.marca; do
+  b="${m%.marca}"; id="f$(basename "$b")"
+  if printf '%s\n' "$saida" | grep -q "^$id$TAB"; then
+    [ "$(cat "$m")" = PENDENCIA ] && caught=$((caught+1)) || falsos=$((falsos+1))
+  else
+    [ "$(cat "$m")" = PENDENCIA ] && falta="$falta $id"
+  fi
+done
+total_p="$(grep -l '^PENDENCIA$' "$T"/fx/*.marca | wc -l | tr -d ' ')"
+[ "$nb" = 23 ] && [ "$total_p" = 19 ] && ok "fixture lido: 23 blocos, 19 PENDENCIA (preâmbulo ignorado)" || bad "fixture: nb=$nb pend=$total_p"
+[ "$caught" = "$total_p" ] && ok "fixture: apanha os $total_p blocos de pendência" || bad "fixture: apanhou $caught de $total_p; em falta:$falta"
+[ "$falsos" = 0 ] && ok "fixture: nenhum dos NEGATIVO" || bad "fixture: $falsos NEGATIVO apanhados"
+
+# 4 campos, 4.º descodifica, data só AAAA-MM-DD
+mau=0
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
+  [ "$(printf '%s' "$l" | awk -F'\t' '{print NF}')" = 4 ] || mau=1
+  printf '%s' "$l" | cut -f2 | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || mau=1
+  printf '%s' "$l" | cut -f3 | grep -Eq '^(user|assistant)$' || mau=1
+  printf '%s' "$l" | cut -f4 | b64d | grep -q . || mau=1
+done <<EOF
+$saida
+EOF
+[ "$mau" = 0 ] && [ -n "$saida" ] && ok "cada linha: 4 campos, data ISO, papel, base64 válido" || bad "formato de saída inválido"
+
+# Neutralização
+mkdir -p "$T/neu" "$T/root3/$(enc "$T/neu")"
+jq -nc '{type:"assistant",timestamp:"2025-04-01T10:00:00Z",message:{content:"Fica em aberto: \u001b[31mvermelho\b\u2028segunda linha\r\nterceira linha"}}' > "$T/root3/$(enc "$T/neu")/n1.jsonl"
+jq -nc '{type:"user",timestamp:"2025-04-01T10:01:00Z",message:{content:"ok"}}' >> "$T/root3/$(enc "$T/neu")/n1.jsonl"
+blk="$(bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" 2>/dev/null | cut -f4 | b64d)"
+printf '%s' "$blk" | grep -q "$(printf '\033')" && bad "ESC sobreviveu" || ok "ESC retirado"
+printf '%s' "$blk" | grep -q "$(printf '\010')" && bad "backspace sobreviveu" || ok "backspace retirado"
+printf '%s' "$blk" | grep -q 'segunda linha' && printf '%s' "$blk" | grep -q '⏎ segunda linha ⏎ terceira linha' && ok "U+2028 e CRLF viram ⏎" || bad "quebras: '$blk'"
+
+# Dedupe: mesmo início, duas mensagens, uma linha
+for i in 1 2; do
+  jq -nc --arg t "Fica em aberto a decisão sobre a cache partilhada, que depende do orçamento e do calendário da equipa de integração, que ainda não fechou a lista dos clientes que precisam do formato antigo nem confirmou a janela de manutenção do próximo trimestre. Variante $i" '{type:"assistant",timestamp:"2025-04-0'$i'T10:00:00Z",message:{content:$t}}'
+done > "$T/root3/$(enc "$T/neu")/d1.jsonl"
+jq -nc '{type:"user",timestamp:"2025-04-03T10:01:00Z",message:{content:"ok"}}' >> "$T/root3/$(enc "$T/neu")/d1.jsonl"
+n="$(bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" 2>/dev/null | grep -c "^d1$TAB")"
+[ "$n" = 1 ] && ok "mesmo início dá uma linha" || bad "dedupe: $n linhas"
+[ "$(bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" --exclude-session d1 2>/dev/null | grep -c "^d1$TAB")" = 0 ] && ok "--exclude-session também no modo blocos" || bad "exclude no modo blocos"
+
+# Ruído de harness não produz bloco
+jq -nc '{type:"user",timestamp:"2025-04-05T10:00:00Z",message:{content:"This session is being continued from a previous conversation. O que falta: tudo."}}' > "$T/root3/$(enc "$T/neu")/r1.jsonl"
+jq -nc '{type:"user",timestamp:"2025-04-05T10:01:00Z",message:{content:"<system-reminder>Fica em aberto isto.</system-reminder>\n<task-notification>em aberto</task-notification> olá"}}' >> "$T/root3/$(enc "$T/neu")/r1.jsonl"
+[ "$(bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" 2>/dev/null | grep -c "^r1$TAB")" = 0 ] && ok "ruído de harness ignorado" || bad "ruído gerou bloco"
+
+# bloco_chave: uma só função, partilhada por source
+( . "$SCRIPT"; k="$(printf '%s' 'Olá, Mundo! 123 ⏎ x' | bloco_chave)"
+  e="$(printf '%s' 'OláMundo123x' | shasum -a 256 | cut -d' ' -f1)"
+  [ "$k" = "$e" ] ) && ok "bloco_chave = sha256 dos alfanuméricos (source só define funções)" || bad "bloco_chave"
+( . "$SCRIPT"; a="$(printf '%s' "$(printf 'a%.0s' $(seq 1 250))" | bloco_chave)"; b="$(printf '%s' "$(printf 'a%.0s' $(seq 1 200))zzz" | bloco_chave)"; [ "$a" = "$b" ] ) && ok "bloco_chave usa só 200 caracteres" || bad "bloco_chave 200"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
