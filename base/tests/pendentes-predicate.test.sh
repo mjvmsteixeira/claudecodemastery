@@ -443,13 +443,16 @@ OUT="$(<"$T/o")"; ERR="$(<"$T/e")"
   || bad "-k 1 (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
 # Fallback perl: o equivalente do -k 1. O script ignora ALRM e TERM (o SIG_IGN herda-se ao `sleep`), logo nem o
 # alarme nem o TERM o cortam; só um KILL passado 1 s o faz. Tecto externo de 20 s para uma regressão não pendurar a suite.
-printf '#!/bin/sh\ntrap "" ALRM TERM\nsleep 8\n' >"$T/proj/scripts/ignora-alrm.sh"; chmod +x "$T/proj/scripts/ignora-alrm.sh"
+printf '#!/bin/sh\necho $$ >"%s/ignora.pid"\ntrap "" ALRM TERM\nsleep 8\n' "$T" >"$T/proj/scripts/ignora-alrm.sh"; chmod +x "$T/proj/scripts/ignora-alrm.sh"
 SECONDS=0
 ( cd "$SBX" && PENDENTES_PREDICATE_TIMEOUT_IMPL=perl "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/ignora-alrm.sh" >"$T/o" 2>"$T/e" ); RC=$?
 OUT="$(<"$T/o")"; ERR="$(<"$T/e")"
 { [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -ge 2 ] && [ "$SECONDS" -le 5 ]; } \
   && ok "fallback perl: um comando que ignora ALRM e TERM é cortado (KILL passado 1 s), indeterminado, exit 0 (${SECONDS}s)" \
   || bad "perl com comando que ignora ALRM e TERM (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
+# Não basta o lançador devolver a tempo: o processo tem de estar morto (sem o KILL ficava vivo, órfão).
+sleep 0.3; IGN="$(<"$T/ignora.pid")"
+if kill -0 "$IGN" 2>/dev/null; then kill -KILL "$IGN" 2>/dev/null; bad "fallback perl: o processo que ignora ALRM e TERM continua vivo depois do prazo"; else ok "fallback perl: o processo que ignora ALRM e TERM foi morto, não só abandonado"; fi
 SECONDS=0
 ( cd "$SBX" && PENDENTES_PREDICATE_TIMEOUT_IMPL=perl "$TOBIN" 20 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 2 --project-root "$T/proj" -- "$T/proj/scripts/teimoso.sh" >"$T/o" 2>"$T/e" ); RC=$?
 OUT="$(<"$T/o")"
