@@ -66,12 +66,14 @@ Exemplo:
 
 ## Resolvidos
 
-Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alta. A prova vai na mesma linha: o comando, o `meaning` e o que saiu. O lançador devolve só o veredicto (descarta stdout e stderr do comando), por isso «o que saiu» é o veredicto e, quando se deriva dele e do `meaning`, o código de saída. Não se cita output do comando que o lançador não devolveu. Com o `meaning` à vista, o leitor audita a prova; foi um `meaning` trocado que já custou um item.
+Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alta; **ou** por confronto com os registos (`SKILL.md`, passo 6b), com a prova por citação. A prova vai na mesma linha: o comando, o `meaning` e o que saiu. O lançador devolve só o veredicto (descarta stdout e stderr do comando), por isso «o que saiu» é o veredicto e, quando se deriva dele e do `meaning`, o código de saída. Não se cita output do comando que o lançador não devolveu. Com o `meaning` à vista, o leitor audita a prova; foi um `meaning` trocado que já custou um item.
 
 > - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` saiu 0, `open-on-failure` → fechado.
 > - Serviço local a responder: `curl -sf -m 3 http://127.0.0.1:<porta>/api/tags` saiu 0, `open-on-failure` → fechado.
 
-Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento desta corrida.
+> - Til nos argumentos do lançador: `base/CHANGELOG.md:9 «Argumentos com `~` ou `$` são recusados…»` (confronto com os registos; sem predicado, não se remede).
+
+Um resolvido por confronto traz `<ficheiro>:<linha> «<citação>»` e a palavra «confronto»; sem citação não entra. Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento desta corrida.
 
 ## Só humanos
 
@@ -82,7 +84,7 @@ Cada item é nomeado e acompanha-o a pergunta que o fecharia, escrita de forma a
 
 Vão para aqui:
 
-- Um item sem predicado. **Nunca** aparece em Resolvidos.
+- Um item sem predicado. **Nunca** aparece em Resolvidos, salvo o resolvido por confronto com a citação de um registo (ver «Resolvidos»).
 - Um `fechado` com `confiança` média ou baixa. Dar um `fechado` assim por resolvido é o erro que a fase existe para evitar; o relatório diz o que o predicado mediu e pergunta ao humano se isso fecha o pendente.
 
 ## Recall fraco: o que o detector não encontra pode existir

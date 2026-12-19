@@ -110,10 +110,19 @@ Os dois dão `fechado`, com `-q` e com `-n`. O primeiro texto fecha um pendente;
 
 ### Os quatro tempos
 
-1. **Localizar.** `git grep -q <termo> HEAD -- <registos>` pelo lançador, com `open-on-failure`. Responde só a «há texto para ler aqui?»: `fechado` quer dizer que há candidatos, `aberto` que nenhum registo menciona o termo. Nenhum dos dois é veredicto sobre o pendente. Os registos são o pathspec: `CHANGELOG*`, `BACKLOG*`, `docs/`, o registo de decisões do projecto (`design-review/00-registo.md` ou o que o `CLAUDE.md` do projecto indicar). Escolher um termo do **assunto** do pendente, não da forma como a transcrição o dizia.
-2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references.
+1. **Localizar, um registo de cada vez.** O lançador responde sim ou não sobre o pathspec inteiro e não diz qual ficheiro bateu. Lista-se primeiro os registos que existem (com a ferramenta de listagem, não pelo lançador), e corre-se `git grep -q <termo> HEAD -- <um registo>` pelo lançador, com `open-on-failure`, **uma chamada por registo**. `fechado` quer dizer que esse registo tem candidatos, `aberto` que não menciona o termo; nenhum é veredicto sobre o pendente. Os pathspecs levam o `*` à frente, porque os registos vivem em subdirectórios (`base/CHANGELOG.md`): `'*CHANGELOG*'`, `'*BACKLOG*'`, `docs/`, mais o registo de decisões do projecto (`design-review/00-registo.md` ou o que o `CLAUDE.md` do projecto indicar). **`'CHANGELOG*'` sem o `*` inicial só casa com o da raiz e é cego aos outros, sem aviso.** Medido aqui, o mesmo termo sobre o mesmo repositório:
 
-**A auto-memory tem localização própria, fora do passo 1.** Vive em `~/.claude/projects/<cwd-codificado>/memory/` (o `cwd` com cada `/` e `.` trocado por `-`; num worktree, o directório do worktree e o do checkout principal podem ser diferentes, ver os dois). Não é versionada, por isso o `git grep HEAD` nunca a vê, e não precisa dele: o modelo lista os `.md` da pasta (`MEMORY.md` é o índice) e lê-os directamente, sem lançador. Medido neste projecto: `git grep -q 'Vault local é broker pessoal' HEAD -- 'CHANGELOG*' 'BACKLOG*' 'docs/'` dá `aberto` (o termo não está em nenhum registo versionado) e a pasta tem 11 ficheiros, entre eles `vault-local-e-broker-pessoal.md`. Lê-se com a mesma tabela e as mesmas três perguntas; a terceira pesa mais aqui, porque uma memória antiga sobre o mesmo tema é comum. A prova é `<caminho do ficheiro>:<linha> «<citação>»`; um ficheiro de memória que registe uma preferência ou um rumo não fecha um pendente de trabalho, só um que diga que o desfecho aconteceu.
+   ```
+   git grep -q 'Argumentos com'            HEAD -- 'CHANGELOG*'  '*BACKLOG*' docs/   →  aberto
+   git grep -q 'Argumentos com'            HEAD -- '*CHANGELOG*' '*BACKLOG*' docs/   →  fechado
+   git grep -q 'confronto com os registos' HEAD -- 'CHANGELOG*'  '*BACKLOG*' docs/   →  aberto
+   git grep -q 'confronto com os registos' HEAD -- '*CHANGELOG*' '*BACKLOG*' docs/   →  fechado
+   ```
+
+   Um `aberto` só vale como «nada a olhar» se o pathspec for conhecido por apanhar o registo (confirma com `git ls-files '*CHANGELOG*'` ou com a listagem). Escolher um termo do **assunto** do pendente, não da forma como a transcrição o dizia.
+2. **Ler a secção, não a linha.** Dos registos que responderam `fechado`, o modelo lê directamente, com a ferramenta de leitura e fora do lançador, a **secção inteira** de cada ocorrência (num CHANGELOG, do `## ` da versão ao seguinte), com número de linha: o cabeçalho traz a data e o `Unreleased`, que a linha sozinha não traz. Um registo pequeno lê-se inteiro; o `base/CHANGELOG.md` tem mais de 400 linhas e lê-se por secções. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references.
+
+**A auto-memory tem localização própria, fora do passo 1.** Vive em `~/.claude/projects/<cwd-codificado>/memory/` (o `cwd` com cada `/` e `.` trocado por `-`; num worktree, o directório do worktree e o do checkout principal podem ser diferentes, ver os dois). Não é versionada, por isso o `git grep HEAD` nunca a vê, e não precisa dele: o modelo lista os `.md` da pasta (`MEMORY.md` é o índice) e lê-os directamente, sem lançador. Medido neste projecto: `git grep -q 'Vault local é broker pessoal' HEAD -- '*CHANGELOG*' '*BACKLOG*' docs/` dá `aberto` (com o pathspec que apanha os sete CHANGELOG, o termo não está em nenhum registo versionado) e a pasta tem 11 ficheiros, entre eles `vault-local-e-broker-pessoal.md`. Lê-se com a mesma tabela e as mesmas três perguntas; a terceira pesa mais aqui, porque uma memória antiga sobre o mesmo tema é comum. A prova é `<caminho do ficheiro>:<linha> «<citação>»`; um ficheiro de memória que registe uma preferência ou um rumo não fecha um pendente de trabalho, só um que diga que o desfecho aconteceu.
 
 **Mensagens de commit não são fonte.** O lançador não localiza commits: recusa `git log` (a fase 2 cortou-o com medição: devolve exit 0 ache ou não ache, e por ele entravam vias de execução pelo `.git/config`), e não se contorna com `git log` fora do lançador. Os registos são ficheiros versionados (CHANGELOG, decisões, `docs/`); uma correcção que importa deixa rasto num deles.
 3. **Decidir.** Classificar cada trecho pela tabela abaixo.
@@ -125,20 +134,27 @@ Os dois dão `fechado`, com `-q` e com `-n`. O primeiro texto fecha um pendente;
 |---|---|---|
 | nomeia o problema: o que falta, o que se decidiu adiar, o que o desenho prevê, o que «não entrou» | falso positivo | continua aberto |
 | regista a resolução: o que foi feito, corrigido, aceite, entregue | verdadeiro positivo | fechou |
+| **contorna** sem corrigir: um sintoma mitigado com a causa por tratar («passa a ser opt-in», uma remediação) | falso positivo | continua aberto: o desfecho pedido (tratar a causa) não aconteceu |
 
 O discriminante é a **função do texto e o seu tempo verbal**, nunca o ficheiro. Um `CHANGELOG.md` tem uma secção «Unreleased» que nomeia o que falta; um plano pode ter uma nota final «feito em abc123». Para um caso que a tabela não traz, três perguntas, por esta ordem:
 
-1. **O texto afirma que aconteceu, ou diz que falta?** Pretérito perfeito ou particípio sobre o desfecho («passou a recusar», «corrigido», «aceite», «entrou») afirma. Futuro, infinitivo, «por fazer», «fica para», «ainda não», «não entrou», «TODO», lista de intenções, descrevem a lacuna. Um texto que **nega** o desfecho («a promoção não entrou») nomeia o problema, por muito que esteja num registo de entregas.
+1. **O texto afirma que aconteceu, ou diz que falta?** Pretérito perfeito, particípio **e presente do indicativo** sobre o desfecho afirmam («passou a recusar», «corrigido», «aceite», «entrou», «passa a ser», «são recusados», «fica desligado», «bloqueia»): o presente é o tempo dominante de um CHANGELOG, e a linha 9 deste repositório está nele. Futuro, infinitivo, «por fazer», «fica para», «ainda não», «não entrou», «falta», «resta», «continua», «TODO», lista de intenções, descrevem a lacuna. Um texto que **nega** o desfecho («a promoção não entrou») nomeia o problema, por muito que esteja num registo de entregas.
 2. **Fala do desfecho que este pendente pede, ou só partilha o termo?** «Recusar `~`» não fecha «recusar `$`». Resolver uma parte (o til, mas não as variáveis) deixa o pendente aberto, com a parte resolvida citada.
-3. **O registo é posterior ao pendente?** Compara a data do registo com a linha `- origem:` do item. Uma entrada de antes de o pendente existir não o pode ter resolvido.
+3. **O registo é estritamente posterior ao pendente?** Compara a data do registo com a linha `- origem:` do item. Uma entrada de antes de o pendente existir não o pode ter resolvido. **Mesmo dia, ou registo sem data própria** (itens de BACKLOG, ficheiros de auto-memory), não decide: o item fica como estava. Há várias releases por dia neste repositório, e um texto do mesmo dia pode ser anterior ao pendente.
 
 Decisões e adiamentos: uma decisão aceite fecha um pendente do tipo «decidir X»; «decidimos adiar X» regista que X continua por fazer, não que fechou.
+
+Mais três regras:
+
+- **Dois registos que discordam** (um diz «por fazer», outro «FECHADO»): o item fica como estava. Medido aqui: `base/CHANGELOG.md:149` e `BACKLOG.md:213`, do mesmo dia, dizem coisas opostas.
+- **Uma etiqueta de estado** («FECHADO», «Estado: em vigor») **não é tempo verbal** e não decide sozinha: lê-se o texto que a acompanha.
+- **Um ADR prescritivo** («deve-se», «a regra é») fecha um pendente de *decidir*, não um de *fazer*.
 
 Falhou qualquer das três perguntas, ou há dúvida: o pendente fica como estava. Segue a regra de topo deste ficheiro: um falso aberto custa uma leitura, um falso resolvido apaga o item.
 
 ### O que o confronto grava
 
-Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, auto-memory). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
+Um pendente fechado pelo confronto é `resolvido` (**a única excepção** à regra de que um item sem predicado nunca é resolvido: ver `SKILL.md`, «Só-humano nunca é resolvido», e `relatorio.md`, «Resolvidos») com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, auto-memory). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
 
 ## Exemplos de `só-humano`
 

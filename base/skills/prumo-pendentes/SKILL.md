@@ -112,8 +112,8 @@ Como ler o veredicto:
 
 Depois do predicado e antes de caducar: o que ficou `aberto`, `indeterminado` ou `só-humano` pode já estar resolvido num registo (entrada de CHANGELOG, decisão aceite, `docs/`). Mensagens de commit ficam de fora: o lançador não localiza commits. Este passo é **leitura, não predicado**: o exit code de um `git grep` sobre a documentação dá o mesmo veredicto a um texto que regista a correcção e a um que descreve a lacuna, e o lançador descarta a saída. Medições, tabela e as três perguntas para um caso novo estão em `references/verificacao.md`, «Confronto com os registos do projecto». Em quatro tempos:
 
-1. **Localizar:** `git grep -q <termo do assunto> HEAD -- <registos>` pelo lançador. Só diz se há texto para ler; nunca é prova. A auto-memory (`~/.claude/projects/<cwd-codificado>/memory/`) não é versionada e não passa por aqui: lista-se a pasta e leem-se os `.md` directamente, com a mesma tabela.
-2. **Ler:** as linhas do ficheiro versionado, com a ferramenta de leitura, fora do lançador.
+1. **Localizar:** uma chamada por registo, `git grep -q <termo do assunto> HEAD -- '*CHANGELOG*'` (e `'*BACKLOG*'`, `docs/`, o registo de decisões; o `*` inicial é obrigatório, sem ele só se vê o da raiz) pelo lançador. Só diz se há texto para ler; nunca é prova. A auto-memory (`~/.claude/projects/<cwd-codificado>/memory/`) não é versionada e não passa por aqui: lista-se a pasta e leem-se os `.md` directamente, com a mesma tabela.
+2. **Ler:** a secção inteira de cada ocorrência no ficheiro versionado, com a ferramenta de leitura, fora do lançador.
 3. **Decidir** pela função e pelo tempo verbal do texto: *nomeia* o problema (o pendente continua aberto) ou *regista a resolução* (fechou). O ficheiro não decide: uma secção «Unreleased» de um CHANGELOG nomeia o que falta.
 4. **Provar:** `ficheiro:linha` e a citação. Um item que o confronto dê por resolvido grava-se `resolvido`, `confiança` alta, com essa `prova` e sem `predicado` (passo 8). Sem citação, fica como estava. O `fechado` do lançador nunca entra na prova.
 
@@ -168,7 +168,7 @@ rm -f "$ANTES" "$ANTES.depois"
 
 ### Só-humano nunca é resolvido
 
-Um item sem predicado **nunca** aparece em «resolvidos», nem sequer com ressalva. Vai para o balde humano com a pergunta que o fecharia, escrita de forma a poder ser respondida numa frase («O token do histórico foi rodado no fornecedor?»). O formato do relatório, a conclusão e a regra do recall fraco estão em `references/relatorio.md`: com muitas sessões e poucos blocos, o relatório diz que o detector não reconheceu o estilo do projecto, nunca que não há pendentes.
+Um item sem predicado **nunca** aparece em «resolvidos», nem sequer com ressalva. **Única excepção:** o resolvido por confronto com os registos (passo 6b), cuja prova é a citação `ficheiro:linha «texto»` em vez de um comando. Um `só-humano` cujo pedido um registo prove cumprido passa por aqui; sem citação, continua humano. Vai para o balde humano com a pergunta que o fecharia, escrita de forma a poder ser respondida numa frase («O token do histórico foi rodado no fornecedor?»). O formato do relatório, a conclusão e a regra do recall fraco estão em `references/relatorio.md`: com muitas sessões e poucos blocos, o relatório diz que o detector não reconheceu o estilo do projecto, nunca que não há pendentes.
 
 ## Fronteira
 
