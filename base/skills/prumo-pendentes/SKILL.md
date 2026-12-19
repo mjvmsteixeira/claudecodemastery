@@ -31,16 +31,21 @@ Os dois scripts vivem em `${CLAUDE_PLUGIN_ROOT}/lib/`. Os padrões de detecção
 
 ```bash
 T="$(mktemp "${TMPDIR:-/tmp}/pendentes-scan.XXXXXX")"
-trap 'rm -f "$T"' EXIT INT TERM
+S="$(mktemp "${TMPDIR:-/tmp}/pendentes-estado.XXXXXX")"
+trap 'rm -f "$T" "$S" "$S.in"' EXIT INT TERM
+bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" > "$S.in"
 ( set -o pipefail
-  bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" \
+  bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" --state "$S.in" --state-out "$S" \
     | tee "$T" \
     | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" append --cwd "$CWD" )
 RC=$?
 K="$(wc -l < "$T" | tr -d ' ')"
-rm -f "$T"
+[ "$RC" = 0 ] && bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" state --cwd "$CWD" --write < "$S"
+rm -f "$T" "$S" "$S.in"
 echo "exit=$RC K=$K"
 ```
+
+   A varredura é incremental: o `state` guarda, por sessão, quantas mensagens e quantos bytes já foram processados, com o sha256 desse prefixo e uma impressão do filtro. O estado só é gravado **depois** de o `append` correr bem (`RC` a 0): uma corrida falhada nunca marca nada como visto. Um ledger sem estado (anterior a esta fase) conta como «nunca varri» e a primeira corrida processa tudo. Se o hash, o tamanho ou a impressão do filtro não batem, a sessão é reprocessada inteira. **K = 0 numa corrida incremental significa «nada de novo desde a última corrida», não «nenhum pendente no projecto»**; os itens já registados continuam no ledger e o relatório lê-os de lá.
 
    O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. K (linhas do stdout do scan) é outra coisa e é o que o relatório usa. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
    - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.

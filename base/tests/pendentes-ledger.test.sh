@@ -278,6 +278,71 @@ n="$(printf '%s\tclasse\tinfra\n' "$IS" | run merge --cwd "$CWD9")"
 printf 'h\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir H")" | run append --cwd "$T/novo-cab" >/dev/null
 grep -q -- '- razão: <texto>' "$(run path --cwd "$T/novo-cab")" && ok "cabeçalho de ledger novo diz o formato da razão" || bad "cabeçalho sem formato da razão"
 
+# state: bloco de estado da varredura incremental
+CWD8="$T/st"; mkdir -p "$CWD8"; TAB="$(printf '\t')"
+{ i=1; for b in "Falta decidir S1" "Falta decidir S2" "Falta decidir S3"; do printf 's%s\t2026-08-0%s\tuser\t%s\n' "$i" "$i" "$(b64 "$b")"; i=$((i+1)); done; } | run append --cwd "$CWD8" >/dev/null
+L8="$(run path --cwd "$CWD8")"
+H64="$(printf 'a%.0s' $(seq 1 64))"; F16="0123456789abcdef"
+ROWS1="$(printf 's1\t4\t100\t%s\t%s\ns2\t6\t200\t%s\t%s\n' "$H64" "$F16" "$H64" "$F16")"
+run state --cwd "$CWD8" >"$T/s0" 2>"$T/s0e"; [ $? = 0 ] && [ ! -s "$T/s0" ] && [ ! -s "$T/s0e" ] && ok "state: ledger sem bloco -> vazio, exit 0, sem aviso (= nunca varri)" || bad "state sem bloco"
+run state --cwd "$T/sem-ledger" >"$T/s0" 2>/dev/null; [ $? = 0 ] && [ ! -s "$T/s0" ] && [ ! -e "$(run path --cwd "$T/sem-ledger")" ] && ok "state sem ledger: vazio, exit 0, não cria nada" || bad "state sem ledger"
+printf '%s\n' "$ROWS1" | run state --cwd "$T/sem-ledger" --write >/dev/null 2>&1; [ $? = 1 ] && [ ! -e "$(run path --cwd "$T/sem-ledger")" ] && ok "state --write sem ledger: exit 1, não cria nada" || bad "state --write sem ledger"
+cp "$L8" "$T/st.antes"
+printf '%s\n' "$ROWS1" | run state --cwd "$CWD8" --write; [ $? = 0 ] && ok "state --write: exit 0" || bad "state --write"
+[ "$(run state --cwd "$CWD8")" = "$ROWS1" ] && ok "state: o que se escreve é o que se lê" || bad "state round-trip"
+python3 -I - "$T/st.antes" "$L8" <<'PY' && ok "state --write: tudo o que havia fica byte a byte igual; o bloco entra no fim" || bad "state --write alterou bytes existentes"
+import sys
+a = open(sys.argv[1], "rb").read(); b = open(sys.argv[2], "rb").read()
+assert b.startswith(a), "prefixo alterado"
+assert b[len(a):].startswith(b"<!-- estado-varredura\n") and b.endswith(b"\n-->\n"), "bloco"
+PY
+[ "$(run read --cwd "$CWD8" 2>&1 | wc -l | tr -d ' ')" = 3 ] && [ "$(run read --cwd "$CWD8" 2>&1 >/dev/null | wc -c | tr -d ' ')" = 0 ] && ok "read continua a ver 3 itens, sem avisos, com o bloco no ficheiro" || bad "read com bloco"
+cp "$L8" "$T/st.um"
+printf '%s\n' "$ROWS1" | run state --cwd "$CWD8" --write; cmp -s "$L8" "$T/st.um" && ok "state --write do mesmo conteúdo: ficheiro idêntico (idempotente)" || bad "state --write não idempotente"
+printf 's3\t2\t50\t%s\t%s\ns1\t9\t300\t%s\t%s\n' "$H64" "$F16" "$H64" "$F16" | run state --cwd "$CWD8" --write
+[ "$(run state --cwd "$CWD8" | cut -f1,2,3 | tr '\t' ':' | tr '\n' ' ')" = "s1:9:300 s2:6:200 s3:2:50 " ] && ok "state --write funde: actualiza s1, acrescenta s3, mantém s2 que não veio no lote" || bad "fusão: $(run state --cwd "$CWD8" | cut -f1,2,3 | tr '\t' ':' | tr '\n' ' ')"
+[ "$(grep -c '^<!-- estado-varredura' "$L8")" = 1 ] && ok "state --write: um só bloco" || bad "blocos duplicados"
+
+# state e merge, nos dois sentidos
+IDS8="$(grep '^### p-' "$L8" | cut -c5-12)"; ID8L="$(printf '%s\n' "$IDS8" | tail -1)"; ID8F="$(printf '%s\n' "$IDS8" | head -1)"
+cp "$L8" "$T/st.m0"; ST_ANTES="$(run state --cwd "$CWD8")"
+printf '%s\testado\taberto\n%s\tclasse\tinfra\n' "$ID8L" "$ID8L" | run merge --cwd "$CWD8" >/dev/null
+[ "$(run state --cwd "$CWD8")" = "$ST_ANTES" ] && [ "$(grep -c '^<!-- estado-varredura' "$L8")" = 1 ] && ok "merge no último item depois de um state: o bloco e as linhas de estado sobrevivem" || bad "merge destruiu o estado"
+run read --cwd "$CWD8" >"$T/r8" 2>"$T/r8e"; [ "$(wc -l < "$T/r8" | tr -d ' ')" = 3 ] && [ ! -s "$T/r8e" ] && awk -F'\t' -v i="$ID8L" '$1==i && $2=="aberto" && $3=="infra" {f=1} END{exit !f}' "$T/r8" && ok "read depois do merge: 3 itens, o último com o estado novo" || bad "read depois do merge"
+printf '%s\tprova\tverificado à mão\n%s\testado\tresolvido\n' "$ID8L" "$ID8L" | run merge --cwd "$CWD8" >/dev/null
+[ "$(run state --cwd "$CWD8")" = "$ST_ANTES" ] && ok "segundo merge no último item (com a linha de prova inserida): estado intacto" || bad "segundo merge"
+printf '%s\testado\taberto\n' "$ID8F" | run merge --cwd "$CWD8" >/dev/null
+[ "$(run state --cwd "$CWD8")" = "$ST_ANTES" ] && ok "merge num item que não é o último: estado intacto" || bad "merge no primeiro"
+cp "$L8" "$T/st.m1"
+printf 's9\t3\t10\t%s\t%s\n' "$H64" "$F16" | run state --cwd "$CWD8" --write
+python3 -I - "$T/st.m1" "$L8" <<'PY' && ok "state depois de um merge: só o bloco muda, o resto byte a byte igual" || bad "state depois do merge tocou noutros bytes"
+import sys
+a = open(sys.argv[1], "rb").read(); b = open(sys.argv[2], "rb").read()
+i = a.index(b"<!-- estado-varredura\n"); j = b.index(b"<!-- estado-varredura\n")
+assert a[:i] == b[:j], "antes do bloco"
+assert b"s9\t3" in b[j:] and b"s1\t9" in b[j:]
+PY
+run read --cwd "$CWD8" 2>&1 | grep -c . | grep -qx 3 && ok "read depois do state: continua a ver 3 itens" || bad "read depois do state"
+# append depois de um state: os itens novos ficam depois do bloco; um state seguinte recoloca-o no fim
+printf 's4\t2026-08-04\tuser\t%s\n' "$(b64 "Falta decidir S4")" | run append --cwd "$CWD8" >/dev/null
+[ "$(run state --cwd "$CWD8" | wc -l | tr -d ' ')" = 4 ] && ok "append depois de um state: o estado continua legível (4 linhas)" || bad "state depois do append"
+printf 's4\t2\t10\t%s\t%s\n' "$H64" "$F16" | run state --cwd "$CWD8" --write
+[ "$(tail -n1 "$L8")" = "-->" ] && [ "$(grep -c '^<!-- estado-varredura' "$L8")" = 1 ] && [ "$(run read --cwd "$CWD8" 2>&1 | wc -l | tr -d ' ')" = 4 ] && ok "state --write recoloca o bloco no fim, depois do item acrescentado; read vê 4 itens" || bad "recolocação do bloco"
+
+# recusas: nada é escrito
+cp "$L8" "$T/st.rec"
+for ruim in "s1\t1\t1" "s1\tx\t1\t$H64\t$F16" "s/1\t1\t1\t$H64\t$F16" "s1\t1\t1\tZZ\t$F16" "s1\t1\t1\t$H64\tg" "s1\t1\t1\t$H64\t$F16\textra"; do
+  printf "$ruim\n" | run state --cwd "$CWD8" --write >/dev/null 2>"$T/rec.e"; rc=$?
+  { [ "$rc" = 2 ] && cmp -s "$L8" "$T/st.rec" && [ ! -e "$L8.novo" ]; } || bad "state recusou mal: $(printf "$ruim" | cut -c1-30) (rc=$rc)"
+done; ok "state --write: 6 linhas inválidas recusadas com exit 2, ficheiro intocado"
+printf 's1\t1\t1\t%s\t%s\n-->\n' "$H64" "$F16" | run state --cwd "$CWD8" --write >/dev/null 2>&1; [ $? = 2 ] && cmp -s "$L8" "$T/st.rec" && ok "linha '-->' no lote: recusada (não pode fechar o bloco)" || bad "-->"
+run state --cwd "$CWD8" --write </dev/null; cmp -s "$L8" "$T/st.rec" && ok "state --write sem linhas: não toca no ficheiro" || bad "state --write vazio"
+printf '<!-- estado-varredura\nzz\t1\t1\tab\tcd\n' >> "$L8"; cp "$L8" "$T/st.sf"
+printf 's1\t1\t1\t%s\t%s\n' "$H64" "$F16" | run state --cwd "$CWD8" --write >/dev/null 2>&1; [ $? = 2 ] && cmp -s "$L8" "$T/st.sf" && ok "bloco sem fecho: --write recusa e não toca (não come itens)" || bad "bloco sem fecho"
+cp "$T/st.rec" "$L8"
+run state --cwd "$CWD8" --bogus >/dev/null 2>&1; [ $? = 2 ] && run read --cwd "$CWD8" --write >/dev/null 2>&1; [ $? = 2 ] && ok "--write só existe em state" || bad "--write fora do state"
+[ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "state: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por state"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 

@@ -5,6 +5,8 @@
 #       pendentes-ledger.sh append --cwd <dir>   (TSV de pendentes-scan.sh no stdin)
 #       pendentes-ledger.sh read   --cwd <dir>   (stdout: id · estado · classe · confiança · título)
 #       pendentes-ledger.sh merge  --cwd <dir>   (stdin: TSV id · campo · valor; stdout: itens alterados)
+#       pendentes-ledger.sh state  --cwd <dir>   (stdout: TSV sessao · n_mensagens · bytes · hash · filtro)
+#       pendentes-ledger.sh state  --cwd <dir> --write   (stdin: o mesmo TSV; funde sobre o estado existente)
 # Ledger: ~/.prumo/pendentes/<basename>-<sha12>.md, sha12 = 12 primeiros hex do sha256 do caminho
 #   absoluto do projecto. Identidade é o caminho, nunca o nome da pasta. Fora de qualquer repo.
 # append: anexa os blocos cujo id (p- + 6 primeiros caracteres de bloco_chave, a função do scan)
@@ -21,21 +23,30 @@
 #   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão`, no item ou no mesmo lote.
 #   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
 #   <ledger>.anterior. resolvido/descartado -> aberto ganha `- reaberto: <data>`. Sem alterações: não reescreve.
+# state: o estado da varredura incremental, num bloco `<!-- estado-varredura` ... `-->` no fim do ficheiro (fora
+#   de qualquer item que o `read` ou o `merge` interpretem; o `merge` preserva-o por estar no intervalo do último item).
+#   Uma linha por sessão: id · n mensagens processadas · bytes do prefixo processado · sha256 desse prefixo · impressão
+#   do filtro do scan. Sem ledger, sem bloco, bloco partido ou duplicado: sai vazio = «nunca varri» (o scan processa tudo).
+#   --write funde as linhas do stdin sobre as existentes (sessões que já não estão na pasta mantêm a sua entrada),
+#   recoloca o bloco no fim e deixa o resto do ficheiro byte a byte igual. Sem cópia .anterior: o estado é derivado e
+#   perdê-lo só custa uma varredura completa. Linha inválida: exit 2 e nada é escrito. Sem ledger: exit 1.
 set -uo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pendentes-scan.sh"
 
-uso() { echo "uso: pendentes-ledger.sh {path|append|read|merge} --cwd <dir>" >&2; exit 2; }
+uso() { echo "uso: pendentes-ledger.sh {path|append|read|merge|state} --cwd <dir> [--write]" >&2; exit 2; }
 [ $# -ge 1 ] || uso
 CMD="$1"; shift
-CWD=""
+CWD="" WRITE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --cwd) [ $# -ge 2 ] || uso; CWD="$2"; shift 2 ;;
+    --write) WRITE=1; shift ;;
     *) uso ;;
   esac
 done
-case "$CMD" in path|append|read|merge) ;; *) uso ;; esac
+case "$CMD" in path|append|read|merge|state) ;; *) uso ;; esac
+[ "$WRITE" = 0 ] || [ "$CMD" = state ] || uso
 [ -n "$CWD" ] || uso
 command -v python3 >/dev/null 2>&1 || { echo "pendentes-ledger: python3 não encontrado no PATH" >&2; exit 3; }
 
@@ -97,6 +108,72 @@ def campos(texto):
 
 dados = open(ledger, "rb").read()
 linhas = dados.split(b"\n")
+
+# ---- state
+BLOCO_INI, BLOCO_FIM = b"<!-- estado-varredura", b"-->"
+
+def blocos(linhas):
+    """([(inicio, fim_exclusivo)], bem_formado): blocos `<!-- estado-varredura` ... `-->`; um sem fecho torna tudo mal formado."""
+    r, i = [], 0
+    while i < len(linhas):
+        if linhas[i] == BLOCO_INI:
+            j = i + 1
+            while j < len(linhas) and linhas[j] != BLOCO_FIM: j += 1
+            if j >= len(linhas): return r, False
+            r.append((i, j + 1)); i = j + 1
+        else:
+            i += 1
+    return r, True
+
+HEX = re.compile(r"[0-9a-f]+")
+def linha_estado(t):
+    p = t.split("\t")
+    if len(p) != 5: return None
+    sid, n, b, h, f = p
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", sid): return None
+    if not (re.fullmatch(r"[0-9]+", n) and re.fullmatch(r"[0-9]+", b)): return None
+    if not (HEX.fullmatch(h) and HEX.fullmatch(f)): return None
+    return sid, p
+
+def estado_actual(linhas):
+    bl, bem = blocos(linhas)
+    if not bem or len(bl) != 1:
+        if bl or not bem:
+            print("pendentes-ledger: bloco de estado partido ou duplicado: ignorado (a próxima varredura é completa)", file=sys.stderr)
+        return {}, bem, bl
+    d = {}
+    for l in linhas[bl[0][0] + 1:bl[0][1] - 1]:
+        r = linha_estado(dec(l))
+        if r is None: continue
+        if r[0] in d: return {}, bem, bl
+        d[r[0]] = r[1]
+    return d, bem, bl
+
+if modo in ("state", "state-write"):
+    d, bem, bl = estado_actual(linhas)
+    if modo == "state":
+        for sid in d: print("\t".join(d[sid]))
+        sys.exit(0)
+    if not bem:
+        print("pendentes-ledger: state recusado: bloco de estado sem fecho `-->` (nada foi escrito)", file=sys.stderr); sys.exit(2)
+    novo = {}
+    for n, l in enumerate(sys.stdin.read().split("\n"), 1):
+        if not l.strip(): continue
+        r = linha_estado(l)
+        if r is None:
+            print("pendentes-ledger: state recusado: linha %d não é sessao·n·bytes·hash·filtro (nada foi escrito)" % n, file=sys.stderr); sys.exit(2)
+        novo[r[0]] = r[1]
+    if not novo: sys.exit(0)
+    d.update(novo)
+    corpo = list(linhas)
+    if corpo and corpo[-1] == b"": corpo.pop()
+    for i, j in reversed(bl): del corpo[i:j]
+    corpo += [BLOCO_INI] + [enc("\t".join(v)) for v in d.values()] + [BLOCO_FIM]
+    tmp = ledger + ".novo"
+    with open(tmp, "wb") as fh: fh.write(b"\n".join(corpo) + b"\n")
+    shutil.copymode(ledger, tmp)
+    os.replace(tmp, ledger)
+    sys.exit(0)
 
 if modo == "read":
     for i, j in itens(linhas):
@@ -192,12 +269,13 @@ os.replace(tmp, ledger)
 print(len(subst))
 PYEOF
 
-if [ "$CMD" = read ] || [ "$CMD" = merge ]; then
+if [ "$CMD" = read ] || [ "$CMD" = merge ] || [ "$CMD" = state ]; then
+  MODO="$CMD"; [ "$WRITE" = 1 ] && MODO=state-write
   if [ ! -f "$LEDGER" ]; then
-    if [ "$CMD" = read ]; then echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 0; fi
+    if [ "$CMD" = read ] || [ "$MODO" = state ]; then echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 0; fi
     echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 1
   fi
-  python3 -I -c "$PY_LEDGER" "$CMD" "$LEDGER"
+  python3 -I -c "$PY_LEDGER" "$MODO" "$LEDGER"
   exit $?
 fi
 

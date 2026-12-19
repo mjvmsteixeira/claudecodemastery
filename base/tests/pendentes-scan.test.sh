@@ -173,5 +173,149 @@ touch "$V/velha.jsonl"
 d="$(run4 --exclude-session nova 2>/dev/null)"
 [ -z "$d" ] && ok "--exclude-session e mtime combinam-se (nova por id, velha por mtime)" || bad "combinação de exclusões"
 
+# ---- Varredura incremental (--state / --state-out)
+LEDGER_SH="$HERE/../lib/pendentes-ledger.sh"
+HOME_INC="$T/home-inc"; mkdir -p "$HOME_INC"
+L() { HOME="$HOME_INC" bash "$LEDGER_SH" "$@"; }
+INC="$T/inc"; mkdir -p "$INC"; RI="$T/rootinc/$(enc "$INC")"; mkdir -p "$RI/archived"
+mkmsg() { jq -nc --arg r "$2" --arg t "$3" --arg ts "$4" '{type:$r,timestamp:$ts,message:{content:$t}}' >> "$1"; }
+mkmsg "$RI/ia.jsonl" assistant "Fica em aberto: decidir o backup da base A" 2026-01-01T10:00:00Z
+mkmsg "$RI/ia.jsonl" user "ok" 2026-01-01T10:01:00Z
+mkmsg "$RI/ib.jsonl" assistant "Fica em aberto: decidir o backup da base B" 2026-01-02T10:00:00Z
+mkmsg "$RI/ib.jsonl" user "ok" 2026-01-02T10:01:00Z
+mkmsg "$RI/ic.jsonl" assistant "Fica em aberto: decidir o backup da base C" 2026-01-03T10:00:00Z
+mkmsg "$RI/ic.jsonl" user "ok" 2026-01-03T10:01:00Z
+runi() { bash "$SCRIPT" --projects-root "$T/rootinc" --incluir-sessao-viva --cwd "$INC" "$@"; }
+# uma corrida completa como a da skill: scan -> append -> (só se tudo correu bem) state --write
+ciclo() {
+  L state --cwd "$INC" > "$T/st.in" 2>/dev/null
+  runi --state "$T/st.in" --state-out "$T/st.out" > "$T/ciclo.tsv" 2>"$T/ciclo.err"
+  L append --cwd "$INC" < "$T/ciclo.tsv" > "$T/ciclo.n" 2>>"$T/ciclo.err" && L state --cwd "$INC" --write < "$T/st.out"
+}
+nl() { if [ -s "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
+blocos_de() { cut -f1 "$1" | grep -c "^$2\$"; }
+
+# R2: sem bloco de estado = «nunca varri». O ledger existe e tem itens (como o de uma instalação anterior a esta fase).
+runi > "$T/inc0.tsv" 2>/dev/null; L append --cwd "$INC" < "$T/inc0.tsv" >/dev/null
+[ -z "$(L state --cwd "$INC")" ] && ok "ledger com itens e sem bloco de estado: state vazio" || bad "state de ledger antigo não está vazio"
+L state --cwd "$INC" > "$T/st.in"
+runi --state "$T/st.in" > "$T/inc1.tsv" 2>/dev/null
+[ "$(nl "$T/inc1.tsv")" = 3 ] && cmp -s "$T/inc0.tsv" "$T/inc1.tsv" && ok "R2: estado ausente processa tudo (3 blocos, igual a sem --state)" || bad "R2: estado ausente saltou sessões ($(nl "$T/inc1.tsv") linhas)"
+runi --state "$T/nao-existe" > "$T/inc1b.tsv" 2>"$T/err"
+[ "$(nl "$T/inc1b.tsv")" = 3 ] && grep -q 'ilegível' "$T/err" && ok "R2: --state para ficheiro inexistente: varredura completa e aviso" || bad "R2: --state inexistente"
+
+# 1) a primeira corrida regista; a segunda não tem nada de novo
+ciclo
+[ "$(L state --cwd "$INC" | wc -l | tr -d ' ')" = 3 ] && ok "primeira corrida: 3 sessões no estado" || bad "estado após a primeira corrida: $(L state --cwd "$INC" | wc -l)"
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 0 ] && [ "$(cat "$T/ciclo.n")" = 0 ] && ok "segunda corrida sem novidade: zero linhas" || bad "segunda corrida: $(nl "$T/ciclo.tsv") linhas"
+
+# 2) duas mensagens novas numa sessão: sai só o que é novo
+mkmsg "$RI/ia.jsonl" assistant "Falta decidir o prazo da migração Z" 2026-01-04T10:00:00Z
+mkmsg "$RI/ia.jsonl" assistant "Falta confirmar as permissões do utilizador Y" 2026-01-04T10:05:00Z
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 2 ] && [ "$(blocos_de "$T/ciclo.tsv" ia)" = 2 ] && ok "duas mensagens novas: saem exactamente 2 blocos, só da sessão que cresceu" || bad "incremental: $(nl "$T/ciclo.tsv") linhas"
+[ "$(cat "$T/ciclo.n")" = 2 ] && ok "o append regista os 2 itens novos" || bad "append registou $(cat "$T/ciclo.n")"
+ciclo; [ "$(nl "$T/ciclo.tsv")" = 0 ] && ok "e a corrida seguinte volta a zero" || bad "voltou a haver linhas"
+
+# 3) uma sessão desaparece da pasta: o estado não perde as outras entradas
+antes="$(L state --cwd "$INC" | cut -f1 | sort | tr '\n' ' ')"
+rm "$RI/ib.jsonl"
+ciclo
+depois="$(L state --cwd "$INC" | cut -f1 | sort | tr '\n' ' ')"
+[ "$antes" = "ia ib ic " ] && [ "$depois" = "$antes" ] && ok "sessão desaparecida: o estado mantém as 3 entradas" || bad "estado '$antes' -> '$depois'"
+[ "$(nl "$T/ciclo.tsv")" = 0 ] && ok "sessão desaparecida: nada reprocessado" || bad "reprocessou ao desaparecer"
+
+# 4) arquivada com o mesmo nome é a mesma sessão
+mv "$RI/ic.jsonl" "$RI/archived/ic.jsonl"
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 0 ] && [ "$(L state --cwd "$INC" | grep -c "^ic$TAB")" = 1 ] && ok "sessão movida para archived/: a mesma, sem reprocessar nem duplicar a entrada" || bad "archived tratada como nova"
+
+# 5) R1: o discriminante. Cada adulteração tem de fazer reprocessar a sessão inteira (ia: 3 blocos).
+st_ia() { L state --cwd "$INC" | grep "^ia$TAB"; }
+tentar() { # $1 = descrição, $2 = nova linha de estado para ia (vazio = sem entrada)
+  L state --cwd "$INC" | grep -v "^ia$TAB" > "$T/st.mod"; [ -z "$2" ] || printf '%s\n' "$2" >> "$T/st.mod"
+  runi --state "$T/st.mod" > "$T/r1.tsv" 2>/dev/null
+  [ "$(blocos_de "$T/r1.tsv" ia)" = 3 ] && ok "R1: $1 -> sessão reprocessada inteira" || bad "R1: $1 -> saíram $(blocos_de "$T/r1.tsv" ia) blocos de ia (esperado 3)"
+}
+IFS="$TAB" read -r _ N0 B0 H0 F0 <<STIA
+$(st_ia)
+STIA
+st_ia > "$T/st.ctl"; runi --state "$T/st.ctl" > "$T/r0.tsv" 2>/dev/null
+[ "$(blocos_de "$T/r0.tsv" ia)" = 0 ] && ok "R1 (controlo): com o estado intacto a sessão é saltada" || bad "R1 controlo"
+tentar "hash do prefixo diferente" "$(printf 'ia\t%s\t%s\t%s\t%s' "$N0" "$B0" "$(printf 'a%.0s' $(seq 1 64))" "$F0")"
+tentar "impressão do filtro diferente (jq/extracção/padrões mudaram)" "$(printf 'ia\t%s\t%s\t%s\t%s' "$N0" "$B0" "$H0" "0000000000000000")"
+tentar "ficheiro mais pequeno do que o registado" "$(printf 'ia\t%s\t%s\t%s\t%s' "$N0" "$((B0 + 1000))" "$H0" "$F0")"
+tentar "linha de estado truncada" "$(printf 'ia\t%s\t%s' "$N0" "$B0")"
+tentar "contagem não numérica" "$(printf 'ia\tx\t%s\t%s\t%s' "$B0" "$H0" "$F0")"
+tentar "bytes a zero" "$(printf 'ia\t%s\t0\t%s\t%s' "$N0" "$H0" "$F0")"
+tentar "entrada duplicada para a mesma sessão" "$(printf 'ia\t%s\t%s\t%s\t%s\nia\t%s\t%s\t%s\t%s' "$N0" "$B0" "$H0" "$F0" "$N0" "$B0" "$H0" "$F0")"
+tentar "sem entrada para a sessão" ""
+# reescrita do ficheiro com o MESMO tamanho: só o hash a apanha
+cp "$RI/ia.jsonl" "$T/ia.bak"
+python3 -I - "$RI/ia.jsonl" <<'PY'
+import sys
+p = sys.argv[1]; d = open(p, "rb").read(); open(p, "wb").write(d.replace(b"base A", b"base Q", 1))
+PY
+[ "$(wc -c < "$RI/ia.jsonl")" = "$(wc -c < "$T/ia.bak")" ] && ! cmp -s "$RI/ia.jsonl" "$T/ia.bak" || bad "fixture de reescrita inválido"
+L state --cwd "$INC" > "$T/st.rw"; runi --state "$T/st.rw" > "$T/r2.tsv" 2>/dev/null
+[ "$(blocos_de "$T/r2.tsv" ia)" = 3 ] && ok "R1: reescrita com o mesmo tamanho -> reprocessada (o tamanho sozinho não chegava)" || bad "R1: reescrita com o mesmo tamanho passou despercebida"
+cp "$T/ia.bak" "$RI/ia.jsonl"
+# o filtro de verdade: um jq editado, ou um deteccao.md editado, também invalida o estado
+for alvo in jq padroes; do
+  P2="$T/plug-$alvo"; mkdir -p "$P2/lib" "$P2/skills/prumo-pendentes/references"
+  cp "$SCRIPT" "$P2/lib/"; cp "$HERE/../skills/prumo-pendentes/references/deteccao.md" "$P2/skills/prumo-pendentes/references/"
+  if [ "$alvo" = jq ]; then sed -i.bak 's/select((.txt|length) > 0)/select((.txt|length) > 0)\n  /' "$P2/lib/pendentes-scan.sh"
+  else printf '\n# comentário novo\n' >> "$P2/skills/prumo-pendentes/references/deteccao.md"; fi
+  cmp -s "$SCRIPT" "$P2/lib/pendentes-scan.sh" && [ "$alvo" = jq ] && bad "fixture do filtro $alvo não mudou"
+  L state --cwd "$INC" > "$T/st.f"
+  bash "$P2/lib/pendentes-scan.sh" --projects-root "$T/rootinc" --incluir-sessao-viva --cwd "$INC" --state "$T/st.f" > "$T/rf.tsv" 2>/dev/null
+  [ "$(blocos_de "$T/rf.tsv" ia)" = 3 ] && ok "R1: $alvo alterado na versão nova do plugin -> estado antigo ignorado, sessão reprocessada" || bad "R1: $alvo alterado e o estado antigo foi aceite ($(nl "$T/rf.tsv") linhas)"
+done
+# um estado partido ou duplicado no ledger também falha fechado
+LED="$(L path --cwd "$INC")"; cp "$LED" "$T/led.bom"
+printf '<!-- estado-varredura\nia\t1\t1\tab\tcd\n-->\n' >> "$LED"
+L state --cwd "$INC" > "$T/o" 2>"$T/err"; [ ! -s "$T/o" ] && grep -q 'partido ou duplicado' "$T/err" && ok "R1: dois blocos de estado -> state vazio e aviso" || bad "dois blocos"
+cp "$T/led.bom" "$LED"; printf '<!-- estado-varredura\nia\t1\t1\tab\tcd\n' >> "$LED"
+L state --cwd "$INC" > "$T/o" 2>/dev/null; [ ! -s "$T/o" ] && ok "R1: bloco sem fecho -> state vazio" || bad "bloco sem fecho"
+cp "$T/led.bom" "$LED"
+
+# 6) crescimento: só o que é novo, outra vez
+mkmsg "$RI/ia.jsonl" user "Em aberto: confirmar o contrato W" 2026-01-05T10:00:00Z
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 1 ] && ok "nova camada de mensagens: só 1 bloco novo" || bad "nova camada: $(nl "$T/ciclo.tsv")"
+
+# 7) última linha sem \n: emitida, mas não contada; completada depois não se perde nem duplica
+printf '%s' "$(jq -nc '{type:"assistant",timestamp:"2026-01-06T10:00:00Z",message:{content:"Fica em aberto: renovar o certificado V"}}')" >> "$RI/ia.jsonl"
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 1 ] && [ "$(cat "$T/ciclo.n")" = 1 ] && ok "linha final sem newline é emitida e registada na corrida em que aparece" || bad "linha parcial: $(nl "$T/ciclo.tsv") / $(cat "$T/ciclo.n")"
+printf '\n' >> "$RI/ia.jsonl"
+mkmsg "$RI/ia.jsonl" user "ok, anotado" 2026-01-06T10:02:00Z
+ciclo
+[ "$(cat "$T/ciclo.n")" = 0 ] && ok "linha parcial depois completada: o append não duplica (o ledger é idempotente)" || bad "duplicou: $(cat "$T/ciclo.n")"
+ciclo; [ "$(nl "$T/ciclo.tsv")" = 0 ] && ok "e depois estabiliza em zero" || bad "não estabilizou"
+
+# 8) sessões que não podem ser registadas: 1 mensagem, viva, excluída, id repetido
+mkmsg "$RI/id.jsonl" assistant "Fica em aberto: decidir a rede D" 2026-01-07T10:00:00Z
+ciclo
+! L state --cwd "$INC" | grep -q "^id$TAB" && [ "$(nl "$T/ciclo.tsv")" = 0 ] && ok "sessão de 1 mensagem: descartada e não registada" || bad "sessão de 1 mensagem registada"
+mkmsg "$RI/id.jsonl" user "ok" 2026-01-07T10:01:00Z
+ciclo
+[ "$(nl "$T/ciclo.tsv")" = 1 ] && L state --cwd "$INC" | grep -q "^id$TAB" && ok "a mesma sessão, ao chegar a 2 mensagens, é processada desde o princípio" || bad "sessão que chegou a 2 mensagens"
+mkmsg "$RI/ie.jsonl" assistant "Fica em aberto: decidir a rede E" 2026-01-08T10:00:00Z; mkmsg "$RI/ie.jsonl" user "ok" 2026-01-08T10:01:00Z
+bash "$SCRIPT" --projects-root "$T/rootinc" --cwd "$INC" --state-out "$T/so" >/dev/null 2>&1
+! grep -q "^ie$TAB" "$T/so" && ok "sessão viva: não entra no estado" || bad "sessão viva registada"
+runi --exclude-session ie --state-out "$T/so" >/dev/null 2>&1
+! grep -q "^ie$TAB" "$T/so" && ok "sessão excluída por id: não entra no estado" || bad "sessão excluída registada"
+cp "$RI/ie.jsonl" "$RI/archived/ie.jsonl"
+runi --state-out "$T/so" >/dev/null 2>&1
+! grep -q "^ie$TAB" "$T/so" && ok "id em dois ficheiros: não entra no estado" || bad "id repetido registado"
+rm "$RI/ie.jsonl" "$RI/archived/ie.jsonl"
+
+# 9) o --state-out nunca fica com conteúdo de uma corrida anterior
+printf 'x\n' > "$T/so"; bash "$SCRIPT" --cwd "$T/vazio" --projects-root "$T/root" --state-out "$T/so" >/dev/null 2>&1
+[ ! -s "$T/so" ] && ok "sem pastas: --state-out é esvaziado" || bad "--state-out ficou com conteúdo velho"
+bash "$SCRIPT" --cwd "$INC" --projects-root "$T/rootinc" --state-out "$T/nao/existe/so" >/dev/null 2>&1; [ $? = 2 ] && ok "--state-out não escrevível: exit 2" || bad "--state-out inválido"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
