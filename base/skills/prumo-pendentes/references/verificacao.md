@@ -24,17 +24,29 @@ Consequências práticas:
 
 O `meaning` diz qual código de saída significa «ainda aberto». Só 0 e 1 são respostas; qualquer outro código é `indeterminado`.
 
-| Pergunta | Predicado | `meaning` |
-|---|---|---|
-| este ficheiro existe? | `test -e <caminho>` | `open-on-success` |
-| isto aparece no código versionado? | `git grep -q <termo> HEAD` | `open-on-failure` |
-| há alterações por commitar? | `git diff --quiet` | `open-on-failure` |
-| este ref existe? | `git rev-parse --verify -q refs/tags/<nome>` | `open-on-failure` |
-| este ficheiro está versionado? | `git ls-files --error-unmatch <caminho>` | `open-on-failure` |
-| o serviço responde? | `curl -sf -m 3 <url>` | `open-on-failure` |
-| a validação passa? | `./scripts/validate.sh` | `open-on-failure` |
+Cada linha assume o pendente «falta fazer aparecer isto» (o desfecho é a coisa passar a existir ou a passar). **Se o pendente for o inverso («remover X», «apagar Y»), o `meaning` troca**: `open-on-failure` passa a `open-on-success` e vice-versa. Copiar a linha sem ler o pendente dá `fechado` com o termo ainda lá. Escolher o `meaning` é ler o pendente, não o comando.
 
-Lê-se assim: `test -e` com `open-on-success` quer dizer «o pendente era a remoção do ficheiro; enquanto existir, está aberto». Para um pendente do tipo «falta criar o ficheiro», o `meaning` inverte-se para `open-on-failure`. Escolher o `meaning` é ler o pendente, não o comando.
+| Pergunta | Predicado | `meaning` (pendente = fazer aparecer) | Se o pendente for o inverso |
+|---|---|---|---|
+| este ficheiro existe? | `test -e <caminho absoluto>` | `open-on-failure` | `open-on-success` |
+| isto aparece no código versionado? | `git grep -q <termo> HEAD -- <caminho>` | `open-on-failure` | `open-on-success` |
+| há alterações por commitar? | `git diff --quiet HEAD` | `open-on-failure` | não se aplica |
+| este ref existe? | `git rev-parse --verify -q refs/tags/<nome>` | `open-on-failure` | `open-on-success` |
+| este ficheiro está versionado? | `git ls-files --error-unmatch <caminho>` | `open-on-failure` | `open-on-success` |
+| o serviço responde? | `curl -sf -m 3 <url>` | `open-on-failure` | `só-humano` (ver `curl`) |
+| a validação passa? | `./scripts/validate.sh` | `open-on-failure` | não se aplica |
+
+Exemplo do inverso: o pendente «remover o ficheiro de estado antigo» usa `test -e /caminho/absoluto/estado.json` com `open-on-success` (enquanto existir, está aberto).
+
+**Caminhos absolutos, sem `~` e sem variáveis.** O comando corre sem shell, por isso `~` e `$VAR` chegam literais e `test -e ~/x` olharia para um ficheiro chamado `~/x` e daria `fechado` com o ficheiro em disco. O lançador recusa qualquer argumento que comece por `~` ou contenha `$`: o que se vê é uma recusa (exit 2), não um veredicto errado. Resolver o caminho antes de escrever o predicado.
+
+**Três limites a conhecer:**
+
+- **`git grep` sem pathspec apanha a documentação do próprio pendente.** Um termo que só existe num plano ou backlog dá `fechado` sobre `HEAD` inteiro e `aberto` com `-- src`. Delimitar sempre por pathspec (`-- <caminho>` do código), ou escolher um termo que só exista com o trabalho feito.
+- **`git diff --quiet` sem `HEAD` não vê trabalho em staging:** com a alteração já em `git add`, dá `fechado`. Usar `git diff --quiet HEAD`.
+- **Ficheiros não rastreados não são apanhados por nenhum predicado permitido** (`git ls-files --others` sai sempre 0). «Há ficheiros novos por adicionar?» é `só-humano`.
+
+**Padrões de `grep` são literais:** sem alternação (`|` é recusado), sem âncoras (`$` é recusado, logo `'x$'` não passa). Para alternar, `-e a -e b`.
 
 Verbos permitidos no total: `test`, `[`, `ls`, `stat`, `cat`, `head`, `tail`, `wc`, `grep`, `rg`, `find`, `jq`, `git`, `curl`, `true`, `false` e scripts `*.sh` dentro do projecto. O `git` só aceita `grep`, `diff`, `ls-files` e `rev-parse`.
 
@@ -42,7 +54,8 @@ Verbos permitidos no total: `test`, `[`, `ls`, `stat`, `cat`, `head`, `tail`, `w
 
 Exit 2, com a razão em stderr. Quem escrever predicados bate nestas paredes:
 
-- **Alternação em `grep`.** `|` é recusado em qualquer argumento, logo `grep -E 'a|b'` não passa. Usa `grep -q -e a -e b <ficheiro>`.
+- **Alternação e âncoras em `grep`.** `|` e `$` são recusados em qualquer argumento, logo `grep -E 'a|b'` e `grep 'x$'` não passam. Usa `grep -q -e a -e b <ficheiro>`.
+- **`~` e `$`** em qualquer argumento (ver acima).
 - **Metacaracteres de shell** (`;` `&` `|` `>` `<` crase, `$(`, `${`, nova linha) e mais de 12 elementos no comando. O comando executa-se sem shell.
 - **Subcomandos git fora dos quatro:** `log`, `show`, `tag`, `branch`, `status` e `remote`. Não respondem por código de saída (`git status --porcelain` e `git tag` saem sempre 0) e o config do repositório varrido pode mandá-los executar programas.
 - **Flags fora da lista do verbo**, em especial no `git` e no `curl`.
@@ -52,8 +65,8 @@ Tradução de pendentes que sugerem um subcomando recusado:
 | O texto sugere | Predicado |
 |---|---|
 | «a tag X saiu?» | `git rev-parse --verify -q refs/tags/X` |
-| «há coisas por commitar?» | `git diff --quiet` |
-| «o commit que mexeu em Y existe?» | `git grep -q <termo de Y> HEAD` |
+| «há coisas por commitar?» | `git diff --quiet HEAD` |
+| «o commit que mexeu em Y existe?» | `git grep -q <termo de Y> HEAD -- <caminho>`, com `confiança` baixa: diz que o código existe, não que o commit existe |
 
 ## Armadilha: `git log -S`
 
@@ -62,7 +75,7 @@ Tradução de pendentes que sugerem um subcomando recusado:
 ## Particularidades de cada predicado
 
 - **`curl`:** com `-f`, um servidor em baixo sai 7 e uma resposta 404 sai 22, e ambos são `indeterminado`. O predicado só consegue confirmar que o serviço responde (`fechado`); nunca confirma que está em baixo. Serve para «falta pôr o serviço a responder»; para o inverso, é `só-humano`.
-- **`git diff --quiet`:** alterações dentro de submódulos não contam para o veredicto.
+- **`git diff --quiet HEAD`:** alterações dentro de submódulos não contam para o veredicto.
 - **Partial clone:** um objecto ainda não descarregado dá `indeterminado`; o lançador não vai à rede.
 - **Cache fria:** um predicado que toque em muitos objectos do git pode esgotar o prazo (por omissão, 10 s) na primeira corrida do dia e dar veredicto na segunda. O mesmo item sai `indeterminado` e depois resolve-se sem nada ter mudado: é cache, não defeito.
 - **`*.sh`:** o lançador garante onde o script vive (dentro do projecto, não symlink, regular, executável) e o prazo, não o que ele faz. Ver a secção `Fronteira` do `SKILL.md`.
