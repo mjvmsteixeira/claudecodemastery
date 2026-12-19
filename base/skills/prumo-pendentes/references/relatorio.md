@@ -9,7 +9,7 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 3. **Abertos:** verificados e ainda a existir, mais os `indeterminado`.
 4. **Caducados:** o prazo passou; uma pergunta só (ver «Caducados»).
 5. **Resolvidos:** com a prova ao lado.
-6. **Só humanos:** sem predicado possível, ou `fechado` sem confiança alta.
+6. **Só humanos:** sem predicado possível e sem registo que o feche, ou `fechado` sem confiança alta.
 7. **Uma acção seguinte** concreta, executável em menos de dois minutos.
 
 ## Comparação entre corridas
