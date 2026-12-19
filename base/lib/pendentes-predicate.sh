@@ -213,15 +213,23 @@ exige_prazo
 com_prazo "$RESTA" "${CMD[@]}" >/dev/null 2>&1; rc=$?
 
 # test/[ : exit 1 também sai de um ficheiro que não se consegue ver (directório sem x). Isso não é «não existe».
-# Se algum antepassado do último caminho não é atravessável, o veredicto é `indeterminado`.
+# Se um antepassado do último caminho existe e não é atravessável, o veredicto é `indeterminado`; se um falta, a ausência é real.
 if [ "$rc" -le 1 ] && { [ "$VERBO" = test ] || [ "$VERBO" = '[' ]; }; then
   ULT=""
   for a in ${ARGS[@]+"${ARGS[@]}"}; do [ "$a" = ']' ] || ULT="$a"; done
   case "$ULT" in
     */*)
       case "$ULT" in /*) D="$ULT" ;; *) D="$PWD/$ULT" ;; esac
-      while D="${D%/*}"; [ -n "$D" ]; do
-        [ -x "$D" ] || { echo indeterminado; exit 0; }
+      # De cima para baixo: um componente que não existe torna a ausência real (nada abaixo existe), e um
+      # directório que existe e não se atravessa esconde tudo o que está abaixo. Debaixo para cima, o primeiro
+      # `-x` falso não diz qual dos dois estados encontrou.
+      Q="${D%/*}"; Q="${Q#/}"; D=""
+      while [ -n "$Q" ]; do
+        c="${Q%%/*}"; case "$Q" in */*) Q="${Q#*/}" ;; *) Q="" ;; esac
+        [ -n "$c" ] || continue
+        D="$D/$c"
+        [ -e "$D" ] || break
+        if [ -d "$D" ] && [ ! -x "$D" ]; then echo indeterminado; exit 0; fi
       done ;;
   esac
 fi

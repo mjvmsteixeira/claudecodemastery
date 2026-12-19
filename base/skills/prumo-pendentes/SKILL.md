@@ -31,6 +31,7 @@ Os dois scripts vivem em `${CLAUDE_PLUGIN_ROOT}/lib/`. Os padrões de detecção
 
 ```bash
 T="$(mktemp "${TMPDIR:-/tmp}/pendentes-scan.XXXXXX")"
+trap 'rm -f "$T"' EXIT INT TERM
 ( set -o pipefail
   bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" \
     | tee "$T" \

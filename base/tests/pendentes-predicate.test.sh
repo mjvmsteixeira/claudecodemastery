@@ -511,6 +511,10 @@ mkdir -p "$T/pai3" "$T/pai3/sub"; : >"$T/pai3/tok"; : >"$T/pai3/sub/tok"
 run --meaning open-on-success -- test -e "$T/pai3/tok";  esperar "I3 controlo: pai atravessável, ficheiro existe: aberto" aberto
 run --meaning open-on-success -- test -e "$T/pai3/nao";  esperar "I3 controlo: pai atravessável, ficheiro ausente: fechado (ausência real continua a ser fechado)" fechado
 run --meaning open-on-success -- '[' -e "$T/pai3/nao" ']'; esperar "I3 controlo: [ ] com pai atravessável e ficheiro ausente: fechado" fechado
+# Ausência real: o pai (ou dois níveis) também não existe — conclusivo, `fechado`, não «permissão negada».
+run --meaning open-on-success -- test -e "$T/pai3/nao-pai/f";       esperar "I3 pai ausente (ausência real): fechado" fechado
+run --meaning open-on-success -- test -e "$T/pai3/a/b/f";           esperar "I3 dois níveis ausentes: fechado" fechado
+run --meaning open-on-failure -- test -e "$T/pai3/a/b/f";           esperar "I3 dois níveis ausentes, open-on-failure: aberto" aberto
 chmod 000 "$T/pai3"
 if [ -x "$T/pai3" ]; then
   ok "I3: sem restrição de permissões nesta conta (root?): caso não aplicável"
@@ -519,7 +523,9 @@ else
   run --meaning open-on-failure -- test -e "$T/pai3/tok";     R2="$OUT"
   run --meaning open-on-success -- test -e "$T/pai3/sub/tok"; R3="$OUT"
   run --meaning open-on-success -- '[' -e "$T/pai3/tok" ']';  R4="$OUT"
+  run --meaning open-on-success -- test -e "$T/pai3/a/b/f"; R5="$OUT"
   chmod 755 "$T/pai3"
+  [ "$R5" = indeterminado ] && ok "I3: cego acima de componentes ausentes: indeterminado (o percurso é de cima para baixo)" || bad "I3 cego acima de ausentes (out='$R5')"
   [ "$R1" = indeterminado ] && ok "I3: pai chmod 000, ficheiro existe: indeterminado (não fechado)" || bad "I3 pai 000 (out='$R1')"
   [ "$R2" = indeterminado ] && ok "I3: pai chmod 000 com open-on-failure: indeterminado (não aberto)" || bad "I3 pai 000 open-on-failure (out='$R2')"
   [ "$R3" = indeterminado ] && ok "I3: antepassado mais acima sem x: indeterminado" || bad "I3 antepassado 000 (out='$R3')"
