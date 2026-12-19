@@ -23,14 +23,17 @@ Skill de entrada para o ledger de pendentes. Procura nas transcrições do proje
 Os dois scripts vivem em `${CLAUDE_PLUGIN_ROOT}/lib/`. Os padrões de detecção vivem só em `references/deteccao.md` (fonte única; não os copiar).
 
 1. Guardar o projecto: `CWD="$(pwd -P)"`.
-2. Varrer e registar numa só passagem:
+2. Varrer e registar numa só passagem, com `pipefail` para que uma falha do scan não fique escondida pelo `append`:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" \
-  | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" append --cwd "$CWD"
+( set -o pipefail
+  bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-scan.sh" --cwd "$CWD" \
+    | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" append --cwd "$CWD" )
 ```
 
-   O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. Se imprimir erros em stderr e sair com exit 1, há linhas recusadas (base64 inválido, bloco vazio, colisão de id): dizê-lo ao utilizador, nunca tratar como "nada de novo".
+   O `append` imprime o número de itens novos e é idempotente: repetir a corrida não duplica nada. Os exit codes não-zero têm sentidos diferentes e nunca se leem como "nada de novo":
+   - **2** (do scan): argumento em falta ou `--cwd` inválido. **3** (do scan): `jq`, `python3` ou `deteccao.md` ausentes. A varredura não aconteceu; dizê-lo ao utilizador com a nota de stderr.
+   - **1** (do `append`): o scan correu, mas há linhas recusadas (base64 inválido, bloco vazio, colisão de id). As restantes foram registadas; nomear as recusadas ao utilizador.
 3. Dizer onde fica o ledger: `bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" path --cwd "$CWD"`.
 
 ## A sessão em curso fica de fora
