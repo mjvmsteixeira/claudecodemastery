@@ -56,7 +56,7 @@ Antes de aceitar esse `fechado`, confirmar o alvo pela positiva com um segundo p
 
 **Quatro limites a conhecer:**
 
-- **`git grep` sem pathspec apanha a documentação do próprio pendente.** Um termo que só existe num plano ou backlog dá `fechado` sobre `HEAD` inteiro e `aberto` com `-- src`. Delimitar sempre por pathspec (`-- <caminho>` do código), ou escolher um termo que só exista com o trabalho feito.
+- **`git grep` sem pathspec apanha a documentação do próprio pendente.** Um termo que só existe num plano ou backlog dá `fechado` sobre `HEAD` inteiro e `aberto` com `-- src`. Delimitar sempre por pathspec (`-- <caminho>` do código), ou escolher um termo que só exista com o trabalho feito. Esta regra vale para predicados que medem **código**. O confronto com os registos (secção abaixo) usa o pathspec ao contrário, de propósito, e não toma o veredicto por prova.
 - **`git diff --quiet` sem `HEAD` não vê trabalho em staging:** com a alteração já em `git add`, dá `fechado`. Usar `git diff --quiet HEAD`.
 - **Ficheiros não rastreados não são apanhados por nenhum predicado permitido** (`git ls-files --others` sai sempre 0). «Há ficheiros novos por adicionar?» é `só-humano`.
 - **Git LFS:** o lançador neutraliza os filtros do repositório, por isso `git diff --quiet HEAD` compara o ponteiro LFS com o blob e pode dar `aberto` a mais. O erro cai do lado seguro (nunca dá um falso resolvido), mas um `aberto` sobre um repositório com LFS pode ser só isto.
@@ -94,6 +94,47 @@ Tradução de pendentes que sugerem um subcomando recusado:
 - **Partial clone:** um objecto ainda não descarregado dá `indeterminado`; o lançador não vai à rede.
 - **Cache fria:** um predicado que toque em muitos objectos do git pode esgotar o prazo (por omissão, 10 s) na primeira corrida do dia e dar veredicto na segunda. O mesmo item sai `indeterminado` e depois resolve-se sem nada ter mudado: é cache, não defeito.
 - **`*.sh`:** o lançador garante onde o script vive (dentro do projecto, não symlink, regular, executável) e o prazo, não o que ele faz. Ver a secção `Fronteira` do `SKILL.md`.
+
+## Confronto com os registos do projecto
+
+Um pendente pode já estar resolvido e isso estar escrito num registo do projecto. O confronto procura-o. É **leitura assistida**, não um predicado: o mesmo comando sobre os mesmos ficheiros tem leituras opostas conforme o que o texto encontrado faz, e um código de saída não vê isso.
+
+Medido neste repositório, com o lançador, sobre `base/CHANGELOG.md`:
+
+```
+git grep -q 'Argumentos com'              HEAD -- base/CHANGELOG.md   →  fechado   (linha 9: regista o til que passou a ser recusado)
+git grep -q 'confronto com os registos'   HEAD -- base/CHANGELOG.md   →  fechado   (linha 15: diz que o confronto «não entrou»)
+```
+
+Os dois dão `fechado`, com `-q` e com `-n`. O primeiro texto fecha um pendente; o segundo é o texto que **descreve** o pendente. Um predicado por exit code leria a linha 15 como prova de que o confronto está resolvido. O exit code não discrimina, e o lançador descarta a saída dos comandos por desenho (`>/dev/null 2>&1`), pelo que também não devolve as linhas. Nenhuma flag, pathspec ou regex mais fina corrige isto: o que distingue os casos é a função do texto.
+
+### Os quatro tempos
+
+1. **Localizar.** `git grep -q <termo> HEAD -- <registos>` pelo lançador, com `open-on-failure`. Responde só a «há texto para ler aqui?»: `fechado` quer dizer que há candidatos, `aberto` que nenhum registo menciona o termo. Nenhum dos dois é veredicto sobre o pendente. Os registos são o pathspec: `CHANGELOG*`, `BACKLOG*`, `docs/`, o registo de decisões do projecto (`design-review/00-registo.md` ou o que o `CLAUDE.md` do projecto indicar). Escolher um termo do **assunto** do pendente, não da forma como a transcrição o dizia.
+2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references. Para mensagens de commit, o lançador recusa `git log`: a leitura é `git log --oneline --grep=<termo>` directo, só num projecto do próprio utilizador (o mesmo limite da secção `Fronteira` do `SKILL.md` para scripts); num repositório de terceiros, o commit não se consulta. A auto-memory lê-se como ficheiro.
+3. **Decidir.** Classificar cada trecho pela tabela abaixo.
+4. **Provar.** A prova é `ficheiro:linha` e a citação do texto. Nunca o veredicto do comando.
+
+### Como se lê um acerto
+
+| O texto encontrado | Leitura | O pendente |
+|---|---|---|
+| nomeia o problema: o que falta, o que se decidiu adiar, o que o desenho prevê, o que «não entrou» | falso positivo | continua aberto |
+| regista a resolução: o que foi feito, corrigido, aceite, entregue | verdadeiro positivo | fechou |
+
+O discriminante é a **função do texto e o seu tempo verbal**, nunca o ficheiro. Um `CHANGELOG.md` tem uma secção «Unreleased» que nomeia o que falta; um plano pode ter uma nota final «feito em abc123». Para um caso que a tabela não traz, três perguntas, por esta ordem:
+
+1. **O texto afirma que aconteceu, ou diz que falta?** Pretérito perfeito ou particípio sobre o desfecho («passou a recusar», «corrigido», «aceite», «entrou») afirma. Futuro, infinitivo, «por fazer», «fica para», «ainda não», «não entrou», «TODO», lista de intenções, descrevem a lacuna. Um texto que **nega** o desfecho («a promoção não entrou») nomeia o problema, por muito que esteja num registo de entregas.
+2. **Fala do desfecho que este pendente pede, ou só partilha o termo?** «Recusar `~`» não fecha «recusar `$`». Resolver uma parte (o til, mas não as variáveis) deixa o pendente aberto, com a parte resolvida citada.
+3. **O registo é posterior ao pendente?** Compara a data do registo com a linha `- origem:` do item. Uma entrada de antes de o pendente existir não o pode ter resolvido.
+
+Decisões e adiamentos: uma decisão aceite fecha um pendente do tipo «decidir X»; «decidimos adiar X» regista que X continua por fazer, não que fechou.
+
+Falhou qualquer das três perguntas, ou há dúvida: o pendente fica como estava. Segue a regra de topo deste ficheiro: um falso aberto custa uma leitura, um falso resolvido apaga o item.
+
+### O que o confronto grava
+
+Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, commit). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Isso tem um custo: se o registo for revertido, o item não reabre sozinho.
 
 ## Exemplos de `só-humano`
 

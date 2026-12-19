@@ -9,7 +9,7 @@ Skill de entrada para o ledger de pendentes. Procura nas transcrições do proje
 
 ## Âmbito
 
-Pipeline em oito passos (numerados 1 a 3 e 5 a 8): varrer, detectar, deduplicar e registar (passos 1 a 3, só scripts); agrupar, classificar e propor predicado (passos 5 e 6, leitura de um modelo); caducar o que tem prazo vencido (passo 7); gravar a triagem e medir o que mudou (passo 8, scripts).
+Pipeline em oito passos (numerados 1 a 3 e 5 a 8), mais o passo 6b: varrer, detectar, deduplicar e registar (passos 1 a 3, só scripts); agrupar, classificar e propor predicado (passos 5 e 6, leitura de um modelo); confrontar com os registos do projecto (passo 6b, leitura de um modelo); caducar o que tem prazo vencido (passo 7); gravar a triagem e medir o que mudou (passo 8, scripts).
 
 - **Faz:** varrer as transcrições, registar cada bloco novo como item `por-triar`, agrupar os blocos por assunto, classificar cada item com `confiança` e `porquê`, e propor um predicado read-only que o lançador corre para dizer se o pendente ainda está aberto.
 - **Também faz:** marcar `caducado` o item cujo prazo já passou (passo 7), gravar a triagem no ledger (`estado`, `classe`, `confiança`, e a `prova`, o `prazo` ou a `razão` que o estado exige) e dizer no relatório o que mudou desde a corrida anterior (passo 8).
@@ -108,6 +108,17 @@ Como ler o veredicto:
 - `aberto`: relatar como aberto.
 - `indeterminado`: conta como aberto, marcado "não verificável agora" com a razão (timeout, comando em falta, código de saída que não é resposta). Nunca como resolvido. Pode mudar sem nada ter mudado: o primeiro predicado do dia sobre um repositório grande esgota o prazo por cache fria e a segunda corrida dá veredicto.
 
+### 6b. Confrontar com os registos do projecto
+
+Depois do predicado e antes de caducar: o que ficou `aberto`, `indeterminado` ou `só-humano` pode já estar resolvido num registo (entrada de CHANGELOG, decisão aceite, mensagem de commit). Este passo é **leitura, não predicado**: o exit code de um `git grep` sobre a documentação dá o mesmo veredicto a um texto que regista a correcção e a um que descreve a lacuna, e o lançador descarta a saída. Medições, tabela e as três perguntas para um caso novo estão em `references/verificacao.md`, «Confronto com os registos do projecto». Em quatro tempos:
+
+1. **Localizar:** `git grep -q <termo do assunto> HEAD -- <registos>` pelo lançador. Só diz se há texto para ler; nunca é prova.
+2. **Ler:** as linhas do ficheiro versionado, com a ferramenta de leitura, fora do lançador.
+3. **Decidir** pela função e pelo tempo verbal do texto: *nomeia* o problema (o pendente continua aberto) ou *regista a resolução* (fechou). O ficheiro não decide: uma secção «Unreleased» de um CHANGELOG nomeia o que falta.
+4. **Provar:** `ficheiro:linha` e a citação. Um item que o confronto dê por resolvido grava-se `resolvido`, `confiança` alta, com essa `prova` e sem `predicado` (passo 8). Sem citação, fica como estava. O `fechado` do lançador nunca entra na prova.
+
+Dúvida entre «nomeia» e «regista»: o item fica como estava.
+
 ### 7. Caducar o que tem prazo vencido
 
 Antes de propor predicado, lê o enunciado do item. Um item cujo texto traz o **prazo do próprio pendente** («expira a 19 de Agosto», «o backup faz 14 dias amanhã», «até ao fim do mês») e esse prazo já passou **não é recolhido como aberto**: fica `caducado`, com a data. A razão: um prazo vencido ou já falhou ou já foi tratado, e a pergunta certa não é «ainda está por fazer?» mas «aconteceu ou foi tratado?». Não leva predicado.
@@ -136,6 +147,7 @@ Depois do passo 6, grava o que decidiste: um `merge` com uma linha por campo e p
 | Resultado da triagem | `estado` | Campos a juntar |
 |---|---|---|
 | `fechado`, `confiança` alta, com prova | `resolvido` | `prova` (o comando, o `meaning`, o veredicto) e `predicado` (`meaning=<open-on-success\|open-on-failure>; cmd=<comando e argumentos>`, escrito por ti a partir do que correu) |
+| resolução registada num documento do projecto (passo 6b) | `resolvido` | `prova` (`<ficheiro>:<linha> «<citação>»`); sem `predicado` |
 | prazo vencido (passo 7) | `caducado` | `prazo` |
 | fora das cinco classes | `descartado` | `razão` |
 | `aberto`, `indeterminado`, `só-humano`, `fechado` sem confiança alta | `aberto` | `classe`, `confiança` |
