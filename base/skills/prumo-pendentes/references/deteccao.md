@@ -18,10 +18,10 @@ Recall alto, precisão pela triagem (§8.3 do spec): um falso positivo custa uma
 descartada; apertar o detector perde o que só aparece como nota lateral.
 
 ```padroes
-# fica/ficou + estado ("ficou em aberto", "fica por decidir", "fica para depois")
-\b(?:fica|ficou|ficam|ficaram)\s+(?:em aberto|por\s+\w+|para\s+(?:depois|mais tarde|a fase|uma sessão|a próxima|amanhã))
-# "o que fica/falta" (a pergunta "o que falta?" ou "status? o que falta" no fim da linha não conta)
-\bo que (?:fica|ficou|falta)\b(?!\s*(?:\?|$))
+# fica/ficou + estado ("ficou em aberto", "fica por decidir", "fica para depois"); "por baixo/cima/trás/dentro/fora" é uso espacial
+\b(?:fica|ficou|ficam|ficaram)\s+(?:em aberto|por\s+(?!baixo\b|cima\b|trás\b|dentro\b|fora\b)\w+|para\s+(?:depois|mais tarde|a fase|uma sessão|a próxima|amanhã))
+# "o que fica/falta" (a pergunta "o que falta?" ou "status? o que falta" no fim da linha não conta; "o que ficou feito/resolvido/fechado/entregue/implementado/concluído/pronto" é lista do que está PRONTO)
+\bo que (?:fica|ficou|falta)\b(?!\s*(?:\?|$|(?:feito|resolvido|fechado|entregue|implementado|concluído|pronto)\b))
 # "fica pendente" só no início de frase; a meio é descrição técnica ("o pedido fica pendente na fila")
 (?:^|[.:;!?]\s+)[#*>\s-]*(?:ficam?|ficou|ficaram)\s+pendentes?\b
 # "em aberto"
@@ -53,8 +53,8 @@ inicio: Caveat: The messages below
 
 ## Neutralização
 
-Antes de partir em linhas: `\r\n`, `\r`, U+2028, U+2029 e U+0085 viram quebra de linha; os
-restantes caracteres de controlo (ESC, `\b`, tabulação…) são retirados. No bloco final as
+Antes de partir em linhas: `\r\n`, `\r`, U+2028, U+2029 e U+0085 viram quebra de linha; a
+tabulação vira espaço; os restantes caracteres de controlo (ESC, `\b`…) são retirados. No bloco final as
 quebras de linha são ` ⏎ `.
 
 ## Chave de bloco e dedupe

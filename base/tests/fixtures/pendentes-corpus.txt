@@ -1,4 +1,4 @@
-### 23 blocos — 19 PENDENCIA, 4 NEGATIVO. Convenção: o sufixo literal ` · PENDENCIA` ou ` · NEGATIVO` no cabeçalho de cada bloco é a verdade esperada; a posição não conta.
+### 26 blocos — 20 PENDENCIA, 6 NEGATIVO. Convenção: o sufixo literal ` · PENDENCIA` ou ` · NEGATIVO` no cabeçalho de cada bloco é a verdade esperada; a posição não conta.
 
 ===== [2025-03-04] assistant · PENDENCIA
 ## O que fica em aberto
@@ -97,3 +97,32 @@ O pedido HTTP fica pendente na fila até ao tempo limite de 30 s, e só depois d
 
 ===== [2025-03-15] user · NEGATIVO
 Voltei ao projecto depois do fim de semana. status? o que falta? Diz-me se o validador de campos já fechou e se a migração das alcunhas já entrou na segunda cópia da base. Entretanto repara no relatório mensal: a coluna dos totais está desalinhada.
+
+===== [2025-03-21] assistant · NEGATIVO
+## O que ficou feito
+- O validador de campos passou a aceitar os dois formatos de código postal.
+- Os 14 casos da lista de regressão passam.
+- O registo de alterações tem a entrada da versão 2.0.0.
+- A etiqueta `v2.0.0` existe no remoto.
+- A documentação do módulo de exportação foi revista.
+
+===== [2025-03-22] assistant · NEGATIVO
+Os teus apontamentos ficam por baixo das notas da reunião, na mesma pasta, e as cópias antigas ficam por cima do índice. Nada disto precisa de decisão.
+
+===== [2025-03-23] assistant · PENDENCIA
+## O que ficou feito
+1. O formulário de contacto foi migrado para o novo validador.
+2. O campo do código postal aceita os dois formatos.
+3. O teste de regressão cobre os 14 casos da lista.
+4. O tempo de resposta passou de 900 ms para 240 ms.
+5. O registo de alterações tem a entrada da versão 2.0.0.
+6. A etiqueta `v2.0.0` foi criada no remoto.
+7. A documentação do módulo de exportação foi revista.
+8. Os 11 testes do pacote `cestos` passam.
+9. A cache antiga foi removida do ambiente de ensaio.
+10. A ligação ao serviço de pesquisa foi testada.
+11. O relatório mensal já alinha a coluna dos totais.
+12. Os exemplos do manual foram actualizados.
+13. A lista de dependências foi reordenada.
+14. O comando `/diagnostico-pesquisa` devolve 0 erros.
+Fica por decidir se o `acessos-temp.json` sai da pasta de partilha: tem a chave de administração em claro desde Fevereiro e não lhe mexi.

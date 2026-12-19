@@ -63,10 +63,18 @@ b64d() { base64 -d 2>/dev/null || base64 -D; }
 TAB="$(printf '\t')"
 CORPUS="$HERE/fixtures/pendentes-corpus.txt"
 mkdir -p "$T/fx" "$T/root2/$(enc "$T/det")" "$T/det"
-awk -v d="$T/fx" '/^===== \[/ { n++; f=sprintf("%s/%03d", d, n); hdr=$0; sub(/^===== \[/,"",hdr);
-    print substr(hdr,1,10) > (f ".data"); split(hdr, a, " "); print a[2] > (f ".papel");
-    print (hdr ~ / · PENDENCIA$/ ? "PENDENCIA" : "NEGATIVO") > (f ".marca"); next }
-  n > 0 { print > (f ".txt") }' "$CORPUS"
+parse_fixture() {
+  awk -v d="$2" '/^===== \[/ { if ($0 !~ / · (PENDENCIA|NEGATIVO)$/) { print "cabeçalho sem marca: " $0 > "/dev/stderr"; bad=1; exit }
+      n++; f=sprintf("%s/%03d", d, n); hdr=$0; sub(/^===== \[/,"",hdr);
+      print substr(hdr,1,10) > (f ".data"); split(hdr, a, " "); print a[2] > (f ".papel");
+      print (hdr ~ / · PENDENCIA$/ ? "PENDENCIA" : "NEGATIVO") > (f ".marca"); next }
+    n > 0 { print > (f ".txt") }
+    END { exit bad }' "$1"
+}
+parse_fixture "$CORPUS" "$T/fx" 2>"$T/perr" && ok "fixture: todos os cabeçalhos têm marca" || bad "fixture: $(cat "$T/perr")"
+mkdir -p "$T/fxbad"; printf '===== [2025-01-01] assistant\ncorpo\n' > "$T/fxbad.txt"
+parse_fixture "$T/fxbad.txt" "$T/fxbad" 2>"$T/perr"; rc=$?
+[ "$rc" != 0 ] && grep -q 'sem marca' "$T/perr" && ok "parser recusa cabeçalho sem marca" || bad "parser aceitou cabeçalho sem marca (rc=$rc)"
 DET="$T/root2/$(enc "$T/det")"
 nb="$(ls "$T/fx"/*.marca | wc -l | tr -d ' ')"
 for m in "$T"/fx/*.marca; do
@@ -86,9 +94,12 @@ for m in "$T"/fx/*.marca; do
   fi
 done
 total_p="$(grep -l '^PENDENCIA$' "$T"/fx/*.marca | wc -l | tr -d ' ')"
-[ "$nb" = 23 ] && [ "$total_p" = 19 ] && ok "fixture lido: 23 blocos, 19 PENDENCIA (preâmbulo ignorado)" || bad "fixture: nb=$nb pend=$total_p"
+[ "$nb" = 26 ] && [ "$total_p" = 20 ] && ok "fixture lido: 26 blocos, 20 PENDENCIA (preâmbulo ignorado)" || bad "fixture: nb=$nb pend=$total_p"
 [ "$caught" = "$total_p" ] && ok "fixture: apanha os $total_p blocos de pendência" || bad "fixture: apanhou $caught de $total_p; em falta:$falta"
 [ "$falsos" = 0 ] && ok "fixture: nenhum dos NEGATIVO" || bad "fixture: $falsos NEGATIVO apanhados"
+
+# Pendência a mais de 12 linhas de um cabeçalho "o que ficou feito": o bloco tem de conter a pendência
+printf '%s\n' "$saida" | grep "^f026$TAB" | cut -f4 | b64d | grep -q 'acessos-temp' && ok "fixture: pendência além da janela do 'ficou feito' é apanhada" || bad "fixture: f026 perdeu a pendência real (bloco abriu no 'ficou feito')"
 
 # 4 campos, 4.º descodifica, data só AAAA-MM-DD
 mau=0
@@ -111,6 +122,10 @@ blk="$(bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" 2>/dev/null | cu
 printf '%s' "$blk" | grep -q "$(printf '\033')" && bad "ESC sobreviveu" || ok "ESC retirado"
 printf '%s' "$blk" | grep -q "$(printf '\010')" && bad "backspace sobreviveu" || ok "backspace retirado"
 printf '%s' "$blk" | grep -q 'segunda linha' && printf '%s' "$blk" | grep -q '⏎ segunda linha ⏎ terceira linha' && ok "U+2028 e CRLF viram ⏎" || bad "quebras: '$blk'"
+
+jq -nc '{type:"assistant",timestamp:"2025-04-01T10:00:00Z",message:{content:"Fica em aberto: a\tb"}}' > "$T/root3/$(enc "$T/neu")/t1.jsonl"
+jq -nc '{type:"user",timestamp:"2025-04-01T10:01:00Z",message:{content:"ok"}}' >> "$T/root3/$(enc "$T/neu")/t1.jsonl"
+bash "$SCRIPT" --projects-root "$T/root3" --cwd "$T/neu" 2>/dev/null | grep "^t1$TAB" | cut -f4 | b64d | grep -q 'a b' && ok "tabulação vira espaço" || bad "tabulação não virou espaço"
 
 # Dedupe: mesmo início, duas mensagens, uma linha
 for i in 1 2; do

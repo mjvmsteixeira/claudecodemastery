@@ -41,6 +41,7 @@ QUEBRAS = {"\r\n": "\n", "\r": "\n", "\u2028": "\n", "\u2029": "\n", "\u0085": "
 def neutraliza(t):
     for k, v in QUEBRAS.items():
         t = t.replace(k, v)
+    t = t.replace("\t", " ")
     return "".join(c for c in t if c == "\n" or unicodedata.category(c) != "Cc")
 
 def mensagens():
