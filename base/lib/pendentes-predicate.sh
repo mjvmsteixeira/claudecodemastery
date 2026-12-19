@@ -9,7 +9,7 @@
 #   (2+, 124 timeout, 126/127 não executável ou em falta, sinais) é `indeterminado`, nunca `fechado`.
 # Allowlist de verbos: test [ ls stat cat head tail wc grep rg find jq git curl true false, e caminhos *.sh
 #   dentro de --project-root (sem --project-root nenhum .sh é aceite; sem `..`, sem symlink, regular e executável).
-#   git: log show tag status diff ls-files rev-parse branch remote (tag/branch só em listagem).
+#   git: log show tag status diff ls-files rev-parse grep branch remote (tag/branch só em listagem; grep sem -O/--open-files-in-pager).
 #     log/show/diff levam --no-ext-diff --no-textconv forçados (diff.external e textconv executam programas do .git/config).
 #   curl: sem -o -O -T -d --data* -F --json -K, -X só GET/HEAD; força -s -m <timeout>.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
@@ -64,7 +64,7 @@ case "$VERBO" in
   git)
     SUB="${ARGS[0]:-}"
     case "$SUB" in
-      log|show|status|diff|ls-files|rev-parse) ;;
+      log|show|status|diff|ls-files|rev-parse|grep) ;;
       tag|branch|remote) ;;
       *) recusa "git: subcomando '$SUB' (verbo git recusado)" ;;
     esac
@@ -77,6 +77,7 @@ case "$VERBO" in
         --list|-l|--contains|--contains=*|--no-contains|--points-at|--points-at=*|--merged|--merged=*|--no-merged|--no-merged=*|--show-current|--sort=*|--format=*) LISTA=1 ;;
       esac
       case "$SUB:$a" in
+        grep:-O*|grep:--open-files-in-pager*|grep:-[!-]*O*) recusa "git grep: $a executa um pager arbitrário" ;;
         branch:-d|branch:-D|branch:--delete|branch:-m|branch:-M|branch:--move|branch:-c|branch:-C|branch:--copy|branch:-f|branch:--force|branch:-u|branch:--set-upstream-to*|branch:--unset-upstream|branch:--edit-description|branch:-t|branch:--track*|branch:--create-reflog) recusa "git branch $a altera refs" ;;
         tag:-d|tag:--delete|tag:-a|tag:-s|tag:-u|tag:-f|tag:--force|tag:-m|tag:-F|tag:-e|tag:--annotate|tag:--sign) recusa "git tag $a altera refs" ;;
       esac

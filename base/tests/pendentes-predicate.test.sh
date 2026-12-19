@@ -91,6 +91,18 @@ done
 [ ! -e "$T/sent-txt" ] && ok "--no-textconv: textconv não correu" || bad "textconv correu (sentinela criada)"
 run --meaning open-on-success -- git diff --ext-diff;  recusado "git --ext-diff do chamador recusado"
 run --meaning open-on-success -- git show --textconv;  recusado "git --textconv do chamador recusado"
+# git grep: distingue achou (0) de não achou (1); -O executa um pager arbitrário
+( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep -q c HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
+[ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <existe> HEAD: exit 0, aberto" || bad "git grep achou (rc=$(<"$T/rc") out='$(<"$T/o")' err='$(<"$T/e")')"
+( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-failure -- git grep -q zzzznaoexiste HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
+[ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <não existe> com open-on-failure: aberto (distingue de achou)" || bad "git grep não achou (rc=$(<"$T/rc") out='$(<"$T/o")')"
+printf '#!/bin/sh\ntouch "%s/sent-pager"\n' "$T" >"$T/pager.sh"; chmod +x "$T/pager.sh"
+for o in "-O$T/pager.sh" "--open-files-in-pager=$T/pager.sh" "-nO$T/pager.sh" "-O"; do
+  ( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep "$o" c >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
+  [ "$(<"$T/rc")" = 2 ] && [ -z "$(<"$T/o")" ] && ok "git grep ${o%%/*} recusado" || bad "git grep $o (rc=$(<"$T/rc") out='$(<"$T/o")')"
+done
+( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep --open-files-in-pager "$T/pager.sh" c >/dev/null 2>&1 )
+[ ! -e "$T/sent-pager" ] && ok "pager nunca correu" || bad "pager correu"
 run --meaning open-on-success --timeout 3 -- curl "file://$T/existe"; esperar "curl só-leitura corre (file://, -s -m forçados)" aberto
 
 # Timeout e indeterminado: nos dois mecanismos (timeout do sistema e fallback perl)
