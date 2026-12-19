@@ -325,5 +325,34 @@ printf 'velho\n' > "$T/so"
 bash "$P3/lib/pendentes-scan.sh" --projects-root "$T/rootinc" --incluir-sessao-viva --cwd "$INC" --state-out "$T/so" >"$T/o3" 2>"$T/e3"; rc=$?
 [ "$rc" = 3 ] && [ ! -s "$T/so" ] && grep -q 'não aconteceu' "$T/e3" && ok "extracção Python rebenta: exit 3, nota em stderr, --state-out vazio" || bad "extracção rebentada: rc=$rc"
 
+# jq que falha a meio: a sessão NÃO pode entrar no estado (senão a corrida seguinte dá «nada de novo» sem o ser)
+REALJQ="$(command -v jq)"; FB="$T/fakebin"; mkdir -p "$FB"
+cat > "$FB/jq" <<FAKE
+#!/bin/bash
+# FAKE_FAIL_CALL=N: na chamada N emite só as 2 primeiras linhas (se FAKE_EMIT=1) e sai 5; as outras são o jq verdadeiro
+n=\$(cat "$T/jqn" 2>/dev/null || echo 0); n=\$((n+1)); echo \$n > "$T/jqn"
+if [ "\$n" = "\${FAKE_FAIL_CALL:-0}" ]; then
+  if [ "\${FAKE_EMIT:-0}" = 1 ]; then "$REALJQ" "\$@" | head -2; fi
+  exit 5
+fi
+exec "$REALJQ" "\$@"
+FAKE
+chmod +x "$FB/jq"
+JQD="$T/jqf"; mkdir -p "$JQD"; RJ="$T/rootjq/$(enc "$JQD")"; mkdir -p "$RJ"
+fakescan() { echo 0 > "$T/jqn"; PATH="$FB:$PATH" FAKE_FAIL_CALL="$1" FAKE_EMIT="$2" bash "$SCRIPT" --projects-root "$T/rootjq" --incluir-sessao-viva --cwd "$JQD" --state-out "$T/jq.so" >"$T/jq.out" 2>/dev/null; }
+for i in 1 2 3 4; do mkmsg "$RJ/ja.jsonl" assistant "Fica em aberto: decidir o ponto $i" 2026-02-0${i}T10:00:00Z; done
+fakescan 1 1
+[ -s "$T/jq.out" ] && ! grep -q "^ja$TAB" "$T/jq.so" && ok "jq que corta a saída e sai 5 (corrida completa): a sessão não entra no estado" || bad "jq a meio: sessão registada no estado (rc1)"
+fakescan 0 0
+grep -q "^ja$TAB" "$T/jq.so" && ok "controlo: sem falha do jq, a mesma sessão entra no estado" || bad "controlo: sessão não registada"
+printf '%s' "$(jq -nc '{type:"assistant",timestamp:"2026-02-09T10:00:00Z",message:{content:"Fica em aberto: ponto parcial"}}')" >> "$RJ/ja.jsonl"
+fakescan 2 0
+! grep -q "^ja$TAB" "$T/jq.so" && ok "jq que falha só na linha final parcial: a sessão não entra no estado" || bad "jq a meio: sessão registada no estado (rc2)"
+# incremental: o estado já existe, a cauda é lida por um jq que falha
+printf '\n' >> "$RJ/ja.jsonl"; fakescan 0 0; cp "$T/jq.so" "$T/jq.st"
+mkmsg "$RJ/ja.jsonl" user "Falta decidir mais um" 2026-02-10T10:00:00Z; mkmsg "$RJ/ja.jsonl" user "Falta decidir outro" 2026-02-10T10:01:00Z
+echo 0 > "$T/jqn"; PATH="$FB:$PATH" FAKE_FAIL_CALL=1 FAKE_EMIT=1 bash "$SCRIPT" --projects-root "$T/rootjq" --incluir-sessao-viva --cwd "$JQD" --state "$T/jq.st" --state-out "$T/jq.so" >"$T/jq.out" 2>/dev/null
+[ ! -s "$T/jq.so" ] && ok "incremental com jq a falhar na cauda: o estado não avança (a próxima corrida volta a ler a cauda)" || bad "incremental: estado avançou com jq falhado"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
