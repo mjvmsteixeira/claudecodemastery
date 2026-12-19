@@ -15,7 +15,7 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 ## Limites por balde
 
 - **Abertos:** máximo 5 no corpo, por consequência (o que custa mais se ficar esquecido primeiro). O excesso diz-se por contagem («mais 4 abertos»). É o único balde que cresce sem fim, e aí a contagem informa. Os excedentes não ficam guardados em lado nenhum nesta fase (o ledger tem os blocos, não a triagem): a contagem é a única referência, e o relatório não promete que estão no ledger.
-- **Resolvidos:** sem limite arbitrário que esconda itens. Cada um traz a prova; um «mais 4 resolvidos» sem prova viola a regra fundadora. Se forem tantos que não cabem, apresentam-se os 5 de maior consequência com prova e diz-se que há mais por apresentar, sem os dar como resolvidos.
+- **Resolvidos:** máximo 5 no corpo, cada um com prova. **O excesso nunca se conta como resolvido**: um «mais 4 resolvidos» sem prova viola a regra fundadora. Diz-se «há mais N fechados, sem prova apresentada aqui». A diferença face a Abertos não é haver ou não limite; é o que acontece ao que fica de fora.
 - **Só humanos:** nomeados um a um, nunca contados em bloco. Contá-los anula o propósito do balde.
 
 Blocos descartados por ficarem fora das cinco classes dizem-se por contagem («3 blocos fora das cinco classes»), numa linha.
@@ -77,15 +77,16 @@ Stdout vazio com exit 0 lê-se como «sem pendentes» e não é: ler sempre o st
 Com N sessões e K blocos:
 
 - **N de 20 ou mais e K inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e K ao lado, e propõe alargar os padrões.
-- **N inferior a 20 e K = 0:** «Sem blocos nestas N sessões», observação sobre o scan.
+- **N = 0** (só existe a sessão viva, ou todas as sessões têm menos de duas mensagens): não houve o que varrer. O relatório diz isso, e não escreve «sem blocos nestas 0 sessões» nem «sem pendentes»: zero sessões não é um resultado sobre pendentes.
+- **N entre 1 e 19 e K = 0:** «Sem blocos nestas N sessões», observação sobre o scan.
 - **Caso contrário:** relatório normal.
 
 O limiar (20 e N/10) é uma ordem de grandeza, não calibrada com dados de vários projectos. Perante a dúvida, usa-se a formulação do recall fraco.
 
-### A conclusão leva a ressalva, sempre
+### A conclusão leva a ressalva com K pequeno
 
-Quando K é pequeno (os dois primeiros casos acima), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
+Quando K é pequeno (recall fraco, ou N de 1 a 19 com K = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
 
 > O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: alargar os padrões em `deteccao.md` e voltar a varrer.
 
-> 2 abertos, dos 4 blocos reconhecidos em 30 sessões. O pior: um ficheiro com credenciais ainda em disco.
+> 2 abertos, dos 3 blocos reconhecidos em 42 sessões. O pior: um ficheiro com credenciais ainda em disco.
