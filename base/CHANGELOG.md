@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.5.0 — 2026-12-19
+
+**`/prumo-pendentes` (fase 2): verificar contra o estado real antes de dizer que algo está por fazer.** A fase 1 registava pendentes; muitos já estavam resolvidos e ninguém sabia quais. A fase 2 traduz um pendente num comando que responda por si — o ficheiro ainda existe? o termo está no código versionado? o serviço responde? — corre-o atrás de um lançador restritivo, e apresenta o resultado em três baldes: abertos, resolvidos com a prova ao lado, e os que só uma pessoa pode fechar.
+
+**O lançador (`lib/pendentes-predicate.sh`) é a barreira entre texto de uma transcrição e a execução na máquina.** Corre sem shell, com allowlist de comandos e de flags por subcomando, e devolve `aberto`, `fechado` ou `indeterminado`. Aceita quatro subcomandos do git — `grep`, `diff`, `ls-files`, `rev-parse` — e recusa tudo o resto, `log`, `show`, `status`, `tag` e `branch` incluídos: saem **por não servirem como predicados**, já que devolvem exit 0 achem ou não achem, e eram por onde entravam quatro vias de execução de código através do `.git/config` (`core.fsmonitor`, `filter.*.clean`, `gpg.program`, lazy fetch de promisor). Argumentos com `~` ou `$` são recusados, porque sem shell não expandem e um caminho que não expande responde sobre outro ficheiro.
+
+**Um veredicto só vale com a pergunta certa.** `git diff --quiet` sem `HEAD` não vê trabalho em staging e dava por limpa uma árvore com alterações por commitar. `git grep` sem pathspec encontra o pendente na documentação do próprio pendente. Um artefacto não versionado existe no checkout principal e não num worktree, pelo que o mesmo predicado dá veredictos opostos conforme o directório de onde corre. `test -e` com o directório pai ilegível dizia «não existe» sobre um ficheiro em disco. As quatro estão documentadas em `references/verificacao.md`, com a regra que as cobre: ler o pendente antes de escolher o comando, e caminhos absolutos sempre.
+
+**Resolvido exige prova; a dúvida não conta como resolvida.** Um `indeterminado` — serviço em baixo, prazo esgotado, caminho que não se consegue ver — fica entre os abertos, marcado como não verificável agora. Um `fechado` sem confiança alta passa para o balde humano. E quando o detector reconhece poucos blocos num projecto com muitas sessões, o relatório diz que não reconheceu o estilo daquele projecto, com os números ao lado, em vez de dizer que não há pendentes: um zero confiante é a pior resposta que este sistema pode dar.
+
+**Por fazer, e dito aqui para não passar por feito:** o confronto com os registos do projecto (BACKLOG, CHANGELOG, decisões, `git log`) que o desenho previa para esta fase **não entrou**. Fica na fase 3, onde cabe a distinção que lhe falta — um plano que *nomeia* o pendente não é o mesmo que uma entrada de CHANGELOG que *regista a correcção*, e essa leitura é o inverso da regra de pathspec que esta fase fixou. A promoção a backlog, a persistência da triagem entre corridas e a comparação com a corrida anterior ficam igualmente para as fases seguintes.
+
 ## v1.4.0 — 2026-12-19
 
 **`/prumo-pendentes` (fase 1): varrer as transcrições do projecto e registar o que ficou por fechar.** Fecha-se uma sessão e esquecem-se peças; a skill procura nas transcrições os blocos onde algo ficou em aberto e anexa-os a um ledger por projecto em `~/.prumo/pendentes/`, fora de qualquer repositório por construção. Analisa e regista: nunca executa o que encontra, e um bloco que diga «corre `rm -rf x`» produz um item, nunca uma execução.
