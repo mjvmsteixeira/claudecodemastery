@@ -92,7 +92,7 @@ done
 run --meaning open-on-success -- git diff --ext-diff;  recusado "git --ext-diff do chamador recusado"
 run --meaning open-on-success -- git show --textconv;  recusado "git --textconv do chamador recusado"
 # git grep: distingue achou (0) de não achou (1); -O executa um pager arbitrário
-( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep -q c HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
+( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep -q b HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
 [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <existe> HEAD: exit 0, aberto" || bad "git grep achou (rc=$(<"$T/rc") out='$(<"$T/o")' err='$(<"$T/e")')"
 ( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-failure -- git grep -q zzzznaoexiste HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
 [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <não existe> com open-on-failure: aberto (distingue de achou)" || bad "git grep não achou (rc=$(<"$T/rc") out='$(<"$T/o")')"
