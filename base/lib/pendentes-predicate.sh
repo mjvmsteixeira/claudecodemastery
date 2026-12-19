@@ -30,7 +30,8 @@
 #     buscar — para um predicado read-only, não ir à rede é a resposta certa.
 #   curl: allowlist -s -f -I -L (também em cluster, se todas as letras forem destas) -m N --connect-timeout N e longas
 #     equivalentes; resto recusado; -q primeiro; força -s -m <timeout> no fim.
-#   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
+#   Recusados em todos os elementos: ; & | > < ` $( ${ newline, qualquer $ e um ~ inicial (não há shell que os
+#     expanda: chegariam literais ao comando e um ficheiro existente daria `fechado`), e argv com mais de 12.
 # --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm. A descoberta de filtros corre
 #   sob o mesmo mecanismo — um include.path a apontar para um fifo pendura o git config para sempre — e o que ela
 #   gastar sai do prazo do comando, para que --timeout N seja o total e não N por etapa. Descoberta pendurada,
@@ -77,6 +78,10 @@ for a in "$@"; do
   case "$a" in
     *';'*|*'&'*|*'|'*|*'>'*|*'<'*|*'`'*|*'$('*|*'${'*|*"$NL"*|*"$CR"*)
       recusa "metacarácter de shell no argumento '$a'" ;;
+    '~'*|*'$'*)
+      # Sem shell não há quem expanda: `~/x` e `$HOME/x` chegavam literais ao comando e um ficheiro que existe
+      # dava `fechado`, isto é, um veredicto errado em silêncio. Recusa visível em vez disso.
+      recusa "o til e as variáveis não expandem (corre sem shell): usa um caminho absoluto, sem '~' nem '\$' — em '$a'" ;;
   esac
 done
 

@@ -67,6 +67,26 @@ run --meaning open-on-success -- test -e x ';' rm -rf y; recusado "separador ; r
 run --meaning open-on-success -- sh -c 'echo oi';        recusado "sh recusado" sh
 run --meaning open-on-success -- grep '$(whoami)' f;     recusado "substituição de comando recusada"
 run --meaning open-on-success -- grep 'a${HOME}' f;      recusado '${ recusado'
+# Til e variáveis: sem shell ninguém os expande, e um ficheiro que existe daria `fechado` — veredicto errado em
+# silêncio, o pior modo de falha desta ferramenta. Recusa com a correcção na mensagem.
+run --meaning open-on-success -- test -e '~/vault/vault-init.json';     recusado "til inicial recusado, com a correcção na mensagem" "caminho absoluto"
+run --meaning open-on-success -- test -e '$HOME/vault/vault-init.json'; recusado "variável por expandir recusada" "caminho absoluto"
+run --meaning open-on-success -- test -e '~';                           recusado "til sozinho recusado"
+run --meaning open-on-success -- grep -q 'x$' "$T/existe";              recusado "\$ em qualquer posição recusado" "caminho absoluto"
+# Controlo da premissa, sem sair de $T: o mesmo caminho entregue literal não resolve, expandido resolve. É esta
+# diferença que a guarda protege — sem ela o lançador daria `fechado` sobre um ficheiro que existe (é o que a
+# mutação mostra, abaixo não há como o observar sem desligar a guarda).
+{ [ -e "$T/existe" ] && [ ! -e '$T/existe' ]; } \
+  && ok "controlo: o caminho literal não resolve e o expandido resolve (a diferença que a guarda protege)" \
+  || bad "controlo do literal inválido"
+run --meaning open-on-success -- test -e '$T/existe'
+recusado "a variável por expandir sobre um ficheiro que existe é recusada, não dada como fechada" "caminho absoluto"
+# Caminhos legítimos não são apanhados por acidente
+run --meaning open-on-success -- test -e "$T/existe";    esperar "caminho absoluto continua a dar aberto" aberto
+( cd "$SBX" && : >ficheiro-relativo )
+run --meaning open-on-success -- test -e ./ficheiro-relativo; esperar "caminho relativo simples continua a correr" aberto
+run --meaning open-on-success -- test -e ficheiro-relativo;   esperar "nome relativo sem ./ continua a correr" aberto
+rm -f "$SBX/ficheiro-relativo"
 run --meaning open-on-success -- grep 'a|b' f;           recusado "pipe recusado"
 run --meaning open-on-success -- cat 'a>b';              recusado "redirecção recusada"
 run --meaning open-on-success -- cat 'a`b`';             recusado "backtick recusado"
