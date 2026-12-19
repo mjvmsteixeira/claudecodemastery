@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.6.0 — 2026-12-19
+
+**`/prumo-pendentes` (fase 3): a segunda corrida fica barata e o que já foi julgado não volta a ser perguntado.** A fase 2 verificava os pendentes de cada vez do zero; agora o ledger guarda o que ficou decidido e a varredura só lê o que é novo — 0,5 s contra 3,85 s neste repositório, com o estado por sessão a guardar quantas mensagens já foram processadas, o sha256 desse prefixo e uma impressão do filtro de detecção, para que uma transcrição reescrita do mesmo tamanho não passe por lida.
+
+**O relatório diz o que mudou desde a corrida anterior,** com os números a saírem do disco e nunca de memória: fecharam, abriram, reabriram, caducaram, triaram, regrediram. Um item com prazo vencido fica `caducado` e o relatório pergunta uma coisa só — aconteceu ou foi tratado? Um `resolvido` cujo predicado volta a dar `aberto` reabre com nota, porque a prova de um resolvido é um facto de um dia e o ficheiro que foi reposto volta a existir.
+
+**O confronto com os registos do projecto, que a v1.5.0 deixou por fazer e disse que deixava, entrou.** Um pendente pode já estar resolvido numa entrada de CHANGELOG, numa decisão aceite ou na auto-memory, sem ninguém ter dado baixa. O passo é **leitura, não predicado**: o mesmo `git grep` sobre o mesmo ficheiro dá o mesmo código de saída a um texto que regista a correcção e a um que descreve a lacuna, por isso o comando só responde «há aqui texto para ler» e quem decide é a leitura — pela função e pelo tempo verbal do texto, com a prova a ser ficheiro, linha e citação.
+
+**Um estado terminal não se atribui sem fundamento no ficheiro.** `resolvido` exige a prova, `descartado` a razão, `caducado` o prazo; a recusa diz onde escrever o que falta. Uma prova que foi desmentida passa a `prova-anterior` quando o item reabre, para não voltar a servir de prova na corrida seguinte.
+
+**O `merge` valida o campo `predicado`.** Um predicado é texto que sai do ledger e vira comando; um `;` lá dentro executava-se no shell de quem o lesse, antes de o lançador ver seja o que for. A validação é código no `merge`, não um aviso na prosa, porque a barreira entre texto e execução não pode depender de quem cita.
+
+**Apagar um bloco deixou de o fazer voltar, e o ledger diz-no.** É a consequência do incremental: a sessão fica marcada como vista. Para forçar a releitura apaga-se o bloco `<!-- estado-varredura -->` do fim do ficheiro. O cabeçalho de um ledger que ainda tenha a promessa antiga é reparado na primeira corrida, porque quem a lê é o utilizador, no ficheiro dele.
+
+**Por fazer, e dito aqui para não passar por feito:** a promoção ao backlog (fase 4) e a captura no arranque da sessão seguinte (fase 5). O agrupamento por assunto continua a existir só no relatório de uma corrida e não se grava, o que a fase 4 precisa de resolver para promover um assunto em vez de um bloco.
+
+499 asserções (ledger 121, varredura 79, lançador 267, comparação 32), nos dois interpretadores.
+
 ## v1.5.0 — 2026-12-19
 
 **`/prumo-pendentes` (fase 2): verificar contra o estado real antes de dizer que algo está por fazer.** A fase 1 registava pendentes; muitos já estavam resolvidos e ninguém sabia quais. A fase 2 traduz um pendente num comando que responda por si — o ficheiro ainda existe? o termo está no código versionado? o serviço responde? — corre-o atrás de um lançador restritivo, e apresenta o resultado em três baldes: abertos, resolvidos com a prova ao lado, e os que só uma pessoa pode fechar.

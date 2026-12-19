@@ -106,6 +106,13 @@ O detector foi calibrado contra um estilo de fecho de turno estável (listas de 
 
 Stdout vazio com exit 0 lê-se como «sem pendentes» e não é: ler sempre o stderr.
 
+**`IGNORADOS=n` na linha da `## Acção` vai para o relatório, sempre.** São itens que o `read` saltou
+por malformados — uma linha de metadados cortada, uma edição à mão que partiu o formato — e que por
+isso **não entram no `ITENS`, nem nos dois instantâneos do delta, nem em balde nenhum**. Um item
+malformado é um pendente que existe no ficheiro e desapareceu do relatório: nomeia-os pelo id e pela
+linha que o stderr dá, logo a seguir à conclusão. Sem isso, o `ITENS` e os números do delta estão
+certos sobre o que leram e calados sobre o que não leram.
+
 ### K depende do modo
 
 A `## Acção` imprime `modo` e `ITENS` ao lado de K, e é o `modo` que diz de onde vem o denominador. **Lê o `modo` antes de usar K.**
