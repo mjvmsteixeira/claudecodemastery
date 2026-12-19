@@ -13,8 +13,8 @@
 #     prefixos únicos, uma denylist não fecha a classe). Sem curingas que levem texto a um motor de expansão: --format=*
 #     e --pretty=* não existem (o stdout é descartado, formatar nunca muda o veredicto). Neutraliza com -c: core.fsmonitor=,
 #     diff.external=, log.showSignature=false, e cada filter.<nome>.clean|smudge|process que o config do repositório definir
-#     (descobertos com git config, não enumerados); log/show/diff levam --no-ext-diff --no-textconv. NÃO neutraliza o config
-#     de submódulos. tag/branch só em listagem; remote só sem args, -v ou get-url.
+#     (descobertos com git config, não enumerados); log/show/diff levam --no-ext-diff --no-textconv. diff.ignoreSubmodules=all
+#     (status/diff não entram nos submódulos; custo: alterações dentro de um submódulo não contam para o veredicto). tag/branch só em listagem; remote só sem args, -v ou get-url.
 #   curl: allowlist -s -f -I -L (também em cluster, se todas as letras forem destas) -m N --connect-timeout N e longas
 #     equivalentes; resto recusado; -q primeiro; força -s -m <timeout> no fim.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
@@ -129,8 +129,10 @@ case "$VERBO" in
     esac
     # Neutraliza, via -c, o que o config do repositório pode mandar executar: core.fsmonitor, diff.external,
     # log.showSignature (gpg.program) e todos os filter.<nome>.clean|smudge|process que o config definir
-    # (descobertos, não enumerados). Não cobre o config de submódulos.
-    GITBASE=(git -c core.fsmonitor= -c diff.external= -c log.showSignature=false)
+    # (descobertos, não enumerados). diff.ignoreSubmodules=all impede status/diff de entrar nos submódulos, cujo
+    # config próprio (filtros, fsmonitor) não é neutralizado: CUSTO, alterações dentro de um submódulo deixam de
+    # contar para o veredicto (um submódulo é código de terceiros, a fonte não confiável que esta guarda contém).
+    GITBASE=(git -c core.fsmonitor= -c diff.external= -c log.showSignature=false -c diff.ignoreSubmodules=all)
     while IFS= read -r k; do
       [ -n "$k" ] || continue
       case "$k" in *=*) recusa "git: chave de filtro com '=' no nome" ;; esac

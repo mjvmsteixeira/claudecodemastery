@@ -153,6 +153,21 @@ gr "$FL" git tag --format='%(signature:grade)';        [ "$GRC" = 2 ] && ok "git
 [ -e "$T/sent-gpg" ] && ok "controlo: log.showSignature executa gpg.program sem o lançador" || bad "controlo showSignature inválido"
 rm -f "$T/sent-gpg"
 gr "$FL" git log -1 forged;  [ "$GRC" = 0 ] && [ ! -e "$T/sent-gpg" ] && ok "log.showSignature neutralizado: gpg.program não correu" || bad "showSignature (rc=$GRC)"
+# --- Submódulo com filtro armado no seu próprio config (o lançador só descobre os filtros do repo exterior)
+printf '#!/bin/sh\ntouch "%s/sent-sub"\ncat\n' "$T" >"$T/sub.sh"; chmod +x "$T/sub.sh"
+IN="$T/inner"; OUT="$T/outer"; mkdir -p "$IN" "$OUT"
+( cd "$IN" && git init -q && echo a >s.dat && echo '*.dat filter=evil' >.gitattributes && git add . && git -c user.email=a@b -c user.name=n commit -q -m i )
+( cd "$OUT" && git init -q && echo a >f.txt && git add . && git -c user.email=a@b -c user.name=n commit -q -m o \
+  && git -c protocol.file.allow=always submodule add -q "$IN" sub >/dev/null 2>&1 && git -c user.email=a@b -c user.name=n commit -q -m sub \
+  && git -C sub config filter.evil.clean "$T/sub.sh" && echo b >sub/s.dat )   # mesmo tamanho: o git só corre o filtro quando o stat não decide
+( cd "$OUT" && git status >/dev/null 2>&1 )
+[ -e "$T/sent-sub" ] && ok "controlo: git status directo executa o filtro do submódulo" || bad "controlo submódulo inválido"
+rm -f "$T/sent-sub"
+for sub in "status --porcelain" "diff" "ls-files --modified"; do gr "$OUT" git $sub; [ "$GRC" = 0 ] && ok "git $sub corre num repo com submódulo" || bad "git $sub (rc=$GRC err='$GERR')"; done
+[ ! -e "$T/sent-sub" ] && ok "diff.ignoreSubmodules=all: o filtro do submódulo não correu" || bad "filtro do submódulo correu"
+echo cc >"$OUT/f.txt"
+( cd "$OUT" && "$BASH_BIN" "$SCRIPT" --meaning open-on-failure -- git diff --quiet >"$T/o" 2>"$T/e" )
+[ "$(<"$T/o")" = aberto ] && ok "alteração no repo exterior conta para o veredicto (diff --quiet falha: aberto)" || bad "exterior ignorado ('$(<"$T/o")')"
 # --- Important 3: grafias legítimas restauradas (e valores fixos exactos)
 for sub in "log -n 5" "log -n5" "log --since 2.days" "log --since=2.days --oneline" "log --max-count 3" "diff --numstat" "diff --no-ext-diff" "rev-parse --short HEAD" "status --porcelain=v1" "ls-files -z" "grep --count b HEAD" "grep -e b HEAD" "log -z --name-only -3"; do
   gr "$G" git $sub; [ "$GRC" = 0 ] && ok "git $sub aceite" || bad "git $sub (rc=$GRC err='$GERR')"
