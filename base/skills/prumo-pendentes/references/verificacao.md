@@ -40,6 +40,8 @@ Exemplos: «apagar o token que ficou em disco» usa `test -e /caminho/absoluto/t
 
 **Caminhos absolutos, sem `~` e sem variáveis.** O comando corre sem shell, por isso `~` e `$VAR` chegam literais e `test -e ~/x` olharia para um ficheiro chamado `~/x` e daria `fechado` com o ficheiro em disco. O lançador recusa qualquer argumento que comece por `~` ou contenha `$`: o que se vê é uma recusa (exit 2), não um veredicto errado. Resolver o caminho antes de escrever o predicado.
 
+**Artefactos não versionados dependem do directório de onde o predicado corre.** Um ficheiro gitignored (um `graphify-out/`, uma cópia de segurança) existe no checkout principal e não existe num worktree, por isso o mesmo `test -e` dá veredictos opostos conforme o `cwd`. Um predicado que parece certo e responde sobre outro directório é o mesmo erro do til. Escrever o caminho absoluto para onde o artefacto realmente vive, nunca confiar no `cwd`, e nunca ler a ausência num worktree como prova de remoção.
+
 **Três limites a conhecer:**
 
 - **`git grep` sem pathspec apanha a documentação do próprio pendente.** Um termo que só existe num plano ou backlog dá `fechado` sobre `HEAD` inteiro e `aberto` com `-- src`. Delimitar sempre por pathspec (`-- <caminho>` do código), ou escolher um termo que só exista com o trabalho feito.
