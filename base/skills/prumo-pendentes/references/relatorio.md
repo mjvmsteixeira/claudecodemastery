@@ -1,18 +1,24 @@
 # Relatório de pendentes
 
-Como o resultado da triagem é apresentado a quem lê. O formato é fixo: a fase seguinte (comparação com a corrida anterior) reutiliza-o tal como está. A origem dos veredictos, os predicados e os `meaning` estão em `verificacao.md`; os padrões de detecção em `deteccao.md`.
+Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, os predicados e os `meaning` estão em `verificacao.md`; os padrões de detecção em `deteccao.md`.
 
 ## Estrutura
 
-1. **Conclusão numa linha:** quantos abertos, quantos fecharam desde a corrida anterior, e o pior.
+1. **Conclusão numa linha:** quantos abertos e o pior. Com K pequeno, a linha diz também «dos K blocos reconhecidos em N sessões» (ver «Recall fraco»).
 2. **Abertos:** verificados e ainda a existir, mais os `indeterminado`.
 3. **Resolvidos:** com a prova ao lado.
-4. **Só humanos:** sem predicado possível, com a pergunta que os fecharia.
+4. **Só humanos:** sem predicado possível, ou `fechado` sem confiança alta.
 5. **Uma acção seguinte** concreta, executável em menos de dois minutos.
 
-Máximo 5 itens por balde no corpo, ordenados por consequência (o que custa mais se ficar esquecido vem primeiro). O que passar dos 5 fica no ledger e é nomeado por contagem («mais 4 abertos no ledger»), nunca listado.
+**Sem comparação entre corridas.** Nesta fase a triagem não é gravada: nada persiste veredictos entre corridas, por isso o relatório não diz «fecharam desde a última» nem «já não está aberto desde a corrida de X». Quem escrever isso inventa o que não mediu. A comparação chega na fase 3, que persiste a triagem.
 
-Sem corrida anterior, a conclusão omite «fecharam desde a última» em vez de dizer zero.
+## Limites por balde
+
+- **Abertos:** máximo 5 no corpo, por consequência (o que custa mais se ficar esquecido primeiro). O excesso diz-se por contagem («mais 4 abertos»). É o único balde que cresce sem fim, e aí a contagem informa. Os excedentes não ficam guardados em lado nenhum nesta fase (o ledger tem os blocos, não a triagem): a contagem é a única referência, e o relatório não promete que estão no ledger.
+- **Resolvidos:** sem limite arbitrário que esconda itens. Cada um traz a prova; um «mais 4 resolvidos» sem prova viola a regra fundadora. Se forem tantos que não cabem, apresentam-se os 5 de maior consequência com prova e diz-se que há mais por apresentar, sem os dar como resolvidos.
+- **Só humanos:** nomeados um a um, nunca contados em bloco. Contá-los anula o propósito do balde.
+
+Blocos descartados por ficarem fora das cinco classes dizem-se por contagem («3 blocos fora das cinco classes»), numa linha.
 
 ## Abertos
 
@@ -23,51 +29,63 @@ Um item por linha: o assunto, a origem (data da sessão) e o que o mantém abert
 
 Exemplo:
 
-> - Ficheiro com o token de inicialização do cofre ainda em disco (sessão de 6 de Abril). `test -e` encontrou-o.
+> - Ficheiro com o token de inicialização do cofre ainda em disco. `test -e` encontrou-o.
 > - Serviço de embeddings: **não verificável agora** (o `curl` esgotou o prazo). Conta como aberto.
 
 ## Resolvidos
 
-Um item só aqui entra com predicado, veredicto `fechado` e `confiança` alta. A prova vai na mesma linha: o comando que correu e o que ele mediu.
+Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alta. A prova vai na mesma linha: o comando, o `meaning` e o que saiu. Com o `meaning` à vista, o leitor audita a prova; foi um `meaning` trocado que já custou um item.
 
-> - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` sai com 0 erros.
-> - Serviço local a responder: `curl -sf -m 3 http://127.0.0.1:<porta>/api/tags` devolveu resposta.
+> - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` saiu 0 com 0 erros, `open-on-failure` → fechado.
+> - Serviço local a responder: `curl -sf -m 3 http://127.0.0.1:<porta>/api/tags` saiu 0, `open-on-failure` → fechado.
 
-Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento da corrida: um item que a corrida anterior deu como aberto e esta dá como resolvido é o caso para o qual o relatório existe (o serviço que entretanto subiu). Dizê-lo: «já não está aberto desde a corrida de <data>».
+Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento desta corrida.
 
 ## Só humanos
 
-Cada item é nomeado, nunca contado em bloco, e acompanha-o a pergunta que o fecharia, escrita de forma a poder responder-se numa frase.
+Cada item é nomeado e acompanha-o a pergunta que o fecharia, escrita de forma a poder responder-se numa frase.
 
 > - Qual embedder fica como padrão? (decisão, sem rasto verificável)
 > - O token que apareceu no histórico foi rodado no fornecedor? (estado fora da máquina)
 
-Um item sem predicado **nunca** aparece em Resolvidos.
+Vão para aqui:
+
+- Um item sem predicado. **Nunca** aparece em Resolvidos.
+- Um `fechado` com `confiança` média ou baixa. Dar um `fechado` assim por resolvido é o erro que a fase existe para evitar; o relatório diz o que o predicado mediu e pergunta ao humano se isso fecha o pendente.
 
 ## Recall fraco: «não encontrei» não é «não existe»
 
-O detector foi calibrado contra um estilo de fecho de turno estável (listas de «o que fica em aberto» no fim das respostas). Noutro projecto, com outro estilo de escrita, o recall cai. Um zero confiante seria uma verificação a validar a condição errada: dizia «nada pendente» quando o detector só não reconheceu a linguagem.
+O detector foi calibrado contra um estilo de fecho de turno estável (listas de «o que fica em aberto» no fim das respostas). Noutro projecto o recall cai. Um zero confiante seria uma verificação a validar a condição errada: «nada pendente» quando o detector só não reconheceu a linguagem.
 
-**Regra:** quando o projecto tem muitas sessões e o scan devolve poucos blocos ou nenhum, o relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com os números ao lado, e propõe alargar os padrões.
+### Os três números e a sua fonte
 
-Limiar prático: mais de 20 sessões e menos de 1 bloco por 10 sessões. É uma ordem de grandeza, não um corte exacto; perante a dúvida, usa-se a formulação do recall fraco.
+- **K, blocos:** o número de linhas do stdout de `pendentes-scan.sh`. **Nunca** o número que o `append` imprime: esse conta os itens *novos*, e numa segunda corrida é 0 num projecto saudável.
+- **M, mensagens:** o número de linhas de `pendentes-scan.sh --mensagens`.
+- **N, sessões:** as sessões distintas dessas linhas (primeira coluna).
 
-Formulação:
+### Dois casos que não se confundem
 
-> O detector não reconheceu o estilo de escrita deste projecto: 42 sessões, 1 380 mensagens, 3 blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: alargar os padrões em `deteccao.md` e voltar a varrer.
-
-Os três números (sessões, mensagens, blocos) vão sempre. Distinguir os dois casos pelos números, não pelo tom:
-
-| Sessões | Blocos | O relatório diz |
+| Caso | Como se reconhece | O relatório diz |
 |---|---|---|
-| poucas (menos de 20) | 0 | «Sem blocos nestas N sessões.» É uma observação sobre o scan; amostra pequena, mas não alarma. |
-| muitas | poucos ou 0 | Recall fraco, com a formulação acima. Nunca «sem pendentes». |
-| muitas | proporcionais | Relatório normal. |
+| a pasta de transcrições não existe | stdout vazio, exit 0, nota «nenhuma pasta de transcrições» em stderr | **Não houve varredura.** A nota de stderr chega ao relatório. Não é um resultado sobre pendentes, é ausência de dados: não se escrevem N, M, K nem «sem pendentes». |
+| há sessões e poucos ou nenhuns blocos | N e M positivos | segue a regra abaixo |
 
-Mesmo no relatório normal, os blocos são o que o detector reconheceu, não o inventário completo do que ficou em aberto.
+Stdout vazio com exit 0 lê-se como «sem pendentes» e não é: ler sempre o stderr.
 
-## Conclusão: exemplos
+### A regra
 
-> 4 abertos (1 não verificável agora), 2 resolvidos desde a última corrida. O pior: um ficheiro com credenciais ainda em disco.
+Com N sessões e K blocos:
 
-> 0 blocos em 42 sessões: o detector não reconheceu o estilo deste projecto. Isto não significa que não haja pendentes.
+- **N de 20 ou mais e K inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e K ao lado, e propõe alargar os padrões.
+- **N inferior a 20 e K = 0:** «Sem blocos nestas N sessões», observação sobre o scan.
+- **Caso contrário:** relatório normal.
+
+O limiar (20 e N/10) é uma ordem de grandeza, não calibrada com dados de vários projectos. Perante a dúvida, usa-se a formulação do recall fraco.
+
+### A conclusão leva a ressalva, sempre
+
+Quando K é pequeno (os dois primeiros casos acima), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
+
+> O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: alargar os padrões em `deteccao.md` e voltar a varrer.
+
+> 2 abertos, dos 4 blocos reconhecidos em 30 sessões. O pior: um ficheiro com credenciais ainda em disco.
