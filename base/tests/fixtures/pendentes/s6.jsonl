@@ -1,0 +1,4 @@
+{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":["string solta",{"type":"text","text":"valida um"}]}}
+{"type":"assistant","timestamp":"2026-12-01T10:01:00Z","message":"forma inesperada"}
+{"type":"assistant","timestamp":"2026-12-01T10:02:00Z","message":{"content":[{"type":"text","text":"valida dois"}]}}
+{"type":"user","timestamp":"2026-12-01T10:03:00Z","message":{"content":"valida tres"}}

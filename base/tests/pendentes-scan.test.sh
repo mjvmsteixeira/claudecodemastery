@@ -40,5 +40,23 @@ printf '%s\n' "$out2" | grep -q '^s1'"$(printf '\t')" && bad "s1 não excluída"
 printf '%s\n' "$out2" | grep -q '^s3'"$(printf '\t')" && printf '%s\n' "$out2" | grep -q '^s4'"$(printf '\t')" && ok "s3 e s4 mantidas" || bad "s3/s4 perdidas"
 printf '%s\n' "$out" | grep -q '^s5' && bad "s5 ancestral extraída" || ok "s5 fora"
 
+# Robustez
+BASH_BIN="$(command -v bash)"; TO="$(command -v timeout || command -v gtimeout || true)"
+for a in --cwd --exclude-session --projects-root; do
+  if [ -n "$TO" ]; then "$TO" 5 "$BASH_BIN" "$SCRIPT" $a >/dev/null 2>"$T/err"; rc=$?
+  else "$BASH_BIN" "$SCRIPT" $a >/dev/null 2>"$T/err" & pid=$!; sleep 2; kill $pid 2>/dev/null && rc=124 || { wait $pid; rc=$?; }; fi
+  [ "$rc" = 2 ] && [ -s "$T/err" ] && ok "$a sem valor sai 2 sem pendurar" || bad "$a sem valor (rc=$rc)"
+done
+PATH=/nonexistent "$BASH_BIN" "$SCRIPT" --cwd "$T/proj" --projects-root "$T/root" >"$T/o" 2>"$T/err"; rc=$?
+[ "$rc" != 0 ] && [ -s "$T/err" ] && [ ! -s "$T/o" ] && ok "sem jq: exit $rc e nota em stderr" || bad "sem jq (rc=$rc)"
+cp "$FIX/s6.jsonl" "$T/root/$S/"
+out="$(run --cwd "$T/proj" 2>/dev/null | grep -c "^s6$(printf '\t')")"
+[ "$out" = 3 ] && ok "s6: mensagens válidas todas extraídas apesar de elementos malformados" || bad "s6 linhas=$out (esperado 3)"
+cp "$FIX/s4.jsonl" "$T/root/$S/ilegivel.jsonl"; chmod 000 "$T/root/$S/ilegivel.jsonl"
+out="$(run --cwd "$T/proj" 2>"$T/err")"
+grep -q 'ilegivel' "$T/err" && ok "ficheiro recusado pelo jq nomeado em stderr" || bad "sem nota para ilegivel"
+printf '%s\n' "$out" | grep -q "^s1$(printf '\t')" && ok "scan continua nos outros ficheiros" || bad "scan parou"
+chmod 644 "$T/root/$S/ilegivel.jsonl"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
