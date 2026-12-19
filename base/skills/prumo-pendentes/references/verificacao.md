@@ -111,7 +111,9 @@ Os dois dão `fechado`, com `-q` e com `-n`. O primeiro texto fecha um pendente;
 ### Os quatro tempos
 
 1. **Localizar.** `git grep -q <termo> HEAD -- <registos>` pelo lançador, com `open-on-failure`. Responde só a «há texto para ler aqui?»: `fechado` quer dizer que há candidatos, `aberto` que nenhum registo menciona o termo. Nenhum dos dois é veredicto sobre o pendente. Os registos são o pathspec: `CHANGELOG*`, `BACKLOG*`, `docs/`, o registo de decisões do projecto (`design-review/00-registo.md` ou o que o `CLAUDE.md` do projecto indicar). Escolher um termo do **assunto** do pendente, não da forma como a transcrição o dizia.
-2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references. A auto-memory lê-se como ficheiro.
+2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references.
+
+**A auto-memory tem localização própria, fora do passo 1.** Vive em `~/.claude/projects/<cwd-codificado>/memory/` (o `cwd` com cada `/` e `.` trocado por `-`; num worktree, o directório do worktree e o do checkout principal podem ser diferentes, ver os dois). Não é versionada, por isso o `git grep HEAD` nunca a vê, e não precisa dele: o modelo lista os `.md` da pasta (`MEMORY.md` é o índice) e lê-os directamente, sem lançador. Medido neste projecto: `git grep -q 'Vault local é broker pessoal' HEAD -- 'CHANGELOG*' 'BACKLOG*' 'docs/'` dá `aberto` (o termo não está em nenhum registo versionado) e a pasta tem 11 ficheiros, entre eles `vault-local-e-broker-pessoal.md`. Lê-se com a mesma tabela e as mesmas três perguntas; a terceira pesa mais aqui, porque uma memória antiga sobre o mesmo tema é comum. A prova é `<caminho do ficheiro>:<linha> «<citação>»`; um ficheiro de memória que registe uma preferência ou um rumo não fecha um pendente de trabalho, só um que diga que o desfecho aconteceu.
 
 **Mensagens de commit não são fonte.** O lançador não localiza commits: recusa `git log` (a fase 2 cortou-o com medição: devolve exit 0 ache ou não ache, e por ele entravam vias de execução pelo `.git/config`), e não se contorna com `git log` fora do lançador. Os registos são ficheiros versionados (CHANGELOG, decisões, `docs/`); uma correcção que importa deixa rasto num deles.
 3. **Decidir.** Classificar cada trecho pela tabela abaixo.
@@ -136,7 +138,7 @@ Falhou qualquer das três perguntas, ou há dúvida: o pendente fica como estava
 
 ### O que o confronto grava
 
-Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, commit). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
+Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, auto-memory). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
 
 ## Exemplos de `só-humano`
 

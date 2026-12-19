@@ -112,7 +112,7 @@ Como ler o veredicto:
 
 Depois do predicado e antes de caducar: o que ficou `aberto`, `indeterminado` ou `só-humano` pode já estar resolvido num registo (entrada de CHANGELOG, decisão aceite, `docs/`). Mensagens de commit ficam de fora: o lançador não localiza commits. Este passo é **leitura, não predicado**: o exit code de um `git grep` sobre a documentação dá o mesmo veredicto a um texto que regista a correcção e a um que descreve a lacuna, e o lançador descarta a saída. Medições, tabela e as três perguntas para um caso novo estão em `references/verificacao.md`, «Confronto com os registos do projecto». Em quatro tempos:
 
-1. **Localizar:** `git grep -q <termo do assunto> HEAD -- <registos>` pelo lançador. Só diz se há texto para ler; nunca é prova.
+1. **Localizar:** `git grep -q <termo do assunto> HEAD -- <registos>` pelo lançador. Só diz se há texto para ler; nunca é prova. A auto-memory (`~/.claude/projects/<cwd-codificado>/memory/`) não é versionada e não passa por aqui: lista-se a pasta e leem-se os `.md` directamente, com a mesma tabela.
 2. **Ler:** as linhas do ficheiro versionado, com a ferramenta de leitura, fora do lançador.
 3. **Decidir** pela função e pelo tempo verbal do texto: *nomeia* o problema (o pendente continua aberto) ou *regista a resolução* (fechou). O ficheiro não decide: uma secção «Unreleased» de um CHANGELOG nomeia o que falta.
 4. **Provar:** `ficheiro:linha` e a citação. Um item que o confronto dê por resolvido grava-se `resolvido`, `confiança` alta, com essa `prova` e sem `predicado` (passo 8). Sem citação, fica como estava. O `fechado` do lançador nunca entra na prova.
