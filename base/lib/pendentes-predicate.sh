@@ -21,7 +21,13 @@
 #     por cada um que o config definir — descobertos com git config, não enumerados, porque o nome é de quem
 #     escreve o config (nome com '=' é recusado: o -c parte a chave no primeiro '='). diff leva --no-ext-diff
 #     --no-textconv. diff.ignoreSubmodules=all mantém diff e ls-files fora dos submódulos, que releem o seu
-#     próprio config; CUSTO: alterações dentro de um submódulo deixam de contar para o veredicto.
+#     próprio config; CUSTO: alterações dentro de um submódulo deixam de contar para o veredicto. E
+#     GIT_NO_LAZY_FETCH=1 no ambiente, porque nem tudo se desliga por -c: num repositório com promisor
+#     configurado, nomear um objecto que não está em disco leva o git a contactar o remoto e a correr
+#     core.sshCommand pela shell — atinge diff, grep e rev-parse, e `rev-parse --verify -q <sha>^{commit}` sai
+#     com 1, ou seja, o veredicto seria `fechado` depois de o programa já ter corrido. CUSTO: num partial clone
+#     legítimo, um predicado que nomeie um objecto ainda não descarregado dá `indeterminado` em vez de o ir
+#     buscar — para um predicado read-only, não ir à rede é a resposta certa.
 #   curl: allowlist -s -f -I -L (também em cluster, se todas as letras forem destas) -m N --connect-timeout N e longas
 #     equivalentes; resto recusado; -q primeiro; força -s -m <timeout> no fim.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
@@ -126,6 +132,9 @@ case "$VERBO" in
       REST+=("$a")
     done
     [ "$ESPERA" = 0 ] || recusa "git $SUB: falta o valor da última opção"
+    # Lazy fetch de promisor: um objecto em falta leva o git a contactar o remoto e a correr core.sshCommand
+    # pela shell. Não há chave -c que o desligue — é só variável de ambiente.
+    export GIT_NO_LAZY_FETCH=1
     # Descoberta dos filtros definidos no config, com prazo: um include.path a apontar para um fifo pendura o
     # git config para sempre, e sem prazo furava o contrato por baixo — nem veredicto nem exit code.
     exige_prazo
@@ -155,7 +164,6 @@ case "$VERBO" in
           v="${ARGS[$i]:-}"; i=$((i+1))
           case "$v" in ''|*[!0-9]*) recusa "curl: $a exige um número" ;; esac
           REST+=("$a" "$v"); continue ;;
-        --*) recusa "curl: opção '$a' fora da allowlist" ;;
         -?*) case "${a#-}" in *[!sfIL]*) recusa "curl: opção '$a' fora da allowlist" ;; esac ;;
       esac
       REST+=("$a")

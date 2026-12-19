@@ -22,6 +22,16 @@ run() { ( cd "$SBX" && "$BASH_BIN" "$SCRIPT" "$@" >"$T/o" 2>"$T/e" ); RC=$?; OUT
 esperar() { [ "$RC" = 0 ] && [ "$OUT" = "$2" ] && ok "$1" || bad "$1 (rc=$RC out='$OUT' err='$ERR')"; }
 # recusado <descrição> [texto em stderr]: exit 2, stdout vazio, razão em stderr
 recusado() { [ "$RC" = 2 ] && [ -z "$OUT" ] && [ -n "$ERR" ] && { [ -z "${2:-}" ] || printf '%s' "$ERR" | grep -q -- "$2"; } && ok "$1" || bad "$1 (rc=$RC out='$OUT' err='$ERR')"; }
+# usado <descrição>: exit 2 e stderr é só a mensagem de uso, uma linha. Exigir a mensagem, e não «stderr não
+# vazio», é o que distingue uma validação feita de um erro interno do bash a cair no mesmo exit code.
+usado() {
+  local linhas; linhas="$(printf '%s\n' "$ERR" | grep -c .)"
+  case "$ERR" in
+    "uso: pendentes-predicate.sh"*)
+      if [ "$RC" = 2 ] && [ -z "$OUT" ] && [ "$linhas" = 1 ]; then ok "$1"; return; fi ;;
+  esac
+  bad "$1 (rc=$RC out='$OUT' err='$ERR')"
+}
 # gr <dir> <cmd…>: corre o lançador dentro de <dir> com $MEAN; define GRC, GOUT, GERR
 MEAN=open-on-success
 gr() { local d="$1"; shift; ( cd "$d" && "$BASH_BIN" "$SCRIPT" --meaning "$MEAN" -- "$@" >"$T/o" 2>"$T/e"; echo $? >"$T/rc" ); GRC="$(<"$T/rc")"; GOUT="$(<"$T/o")"; GERR="$(<"$T/e")"; }
@@ -72,14 +82,15 @@ run --meaning open-on-success -- find . -exec rm '{}' +; recusado "find -exec re
 run --meaning open-on-success -- rg --pre cat x;         recusado "rg --pre recusado"
 run --meaning open-on-success -- true 1 2 3 4 5 6 7 8 9 10 11 12; recusado "13 elementos (verbo permitido) recusado" elementos
 run --meaning open-on-success -- true 1 2 3 4 5 6 7 8 9 10 11;     esperar "12 elementos (verbo permitido) aceite" aberto
-run --meaning open-on-success;                           recusado "sem comando recusado"
-run --meaning open-on-success --;                        recusado "-- sem comando recusado"
-run -- true;                                             recusado "sem --meaning recusado"
-run --meaning talvez -- true;                            recusado "--meaning inválido recusado"
-run --meaning open-on-success --timeout 0 -- true;       recusado "--timeout 0 recusado"
-run --meaning open-on-success --timeout abc -- true;     recusado "--timeout não numérico recusado"
-run --meaning open-on-success --timeout;                 recusado "--timeout sem valor recusado"
-run --meaning open-on-success --nao-existe -- true;      recusado "opção desconhecida recusada"
+run --meaning open-on-success;                           usado "sem comando: mensagem de uso"
+run --meaning open-on-success --;                        usado "-- sem comando: mensagem de uso"
+run -- true;                                             usado "sem --meaning: mensagem de uso"
+run --meaning talvez -- true;                            usado "--meaning inválido: mensagem de uso"
+run --meaning open-on-success --timeout 0 -- true;       usado "--timeout 0: mensagem de uso"
+run --meaning open-on-success --timeout abc -- true;     usado "--timeout não numérico: mensagem de uso, não erro do bash"
+run --meaning open-on-success --timeout 1x -- true;      usado "--timeout com sufixo: mensagem de uso, não erro do bash"
+run --meaning open-on-success --timeout;                 usado "--timeout sem valor: mensagem de uso"
+run --meaning open-on-success --nao-existe -- true;      usado "opção desconhecida: mensagem de uso"
 
 # --- Subcomandos git que não respondem por exit code: fora da allowlist
 # (o lançador descarta o stdout, portanto só valiam pelo que imprimiam; e eram o único sítio onde o config do
@@ -241,6 +252,76 @@ for IMPL in "" perl; do
     && ok "[${IMPL:-timeout}] fifo em include.path: indeterminado, exit 0, dentro do prazo (${SECONDS}s)" \
     || bad "[${IMPL:-timeout}] fifo (rc=$RC out='$OUT' err='$ERR' ${SECONDS}s)"
 done
+# --- Lazy fetch de promisor: nomear um objecto que não está em disco leva o git a contactar o remoto e a correr
+# core.sshCommand pela shell. Três elementos de argv, um SHA hexadecimal, sem metacaracteres — e em
+# `rev-parse --verify -q <sha>^{commit}` o git sai com 1, ou seja, o veredicto seria `fechado` com o programa
+# já corrido. Não há chave -c que o desligue: GIT_NO_LAZY_FETCH=1 é variável de ambiente.
+PR="$T/proj-promisor"; mkdir -p "$PR"
+printf '#!/bin/sh\ntouch "%s/sent-pr"\nexit 1\n' "$T" >"$T/pr-ssh.sh"; chmod +x "$T/pr-ssh.sh"
+( cd "$T" && git init -q obj-doador && cd obj-doador && echo zzz >z.txt && git add . && $GC commit -q -m z )
+MISS="$(cd "$T/obj-doador" && git rev-parse HEAD)"
+( cd "$PR" && git init -q && echo a >f.txt && git add . && $GC commit -q -m c1 \
+  && git config core.repositoryformatversion 1 && git config extensions.partialClone origin \
+  && git config remote.origin.promisor true && git config remote.origin.url 'ssh://x@127.0.0.1:1/r.git' \
+  && git config core.sshCommand "$T/pr-ssh.sh" )
+for c in "diff $MISS" "grep -q a $MISS" "rev-parse --verify -q $MISS^{commit}" "rev-parse --verify -q $MISS:z.txt"; do
+  rm -f "$T/sent-pr"
+  ( cd "$PR" && git $c >/dev/null 2>&1 )
+  [ -e "$T/sent-pr" ] && ok "controlo: git ${c%% *} <objecto em falta> directo corre core.sshCommand" || bad "controlo promisor inválido ($c)"
+  rm -f "$T/sent-pr"
+  gr "$PR" git $c
+  { [ "$GRC" = 0 ] && [ ! -e "$T/sent-pr" ]; } && ok "GIT_NO_LAZY_FETCH=1: git ${c%% *} <objecto em falta> não corre core.sshCommand" \
+    || bad "lazy fetch em git $c (rc=$GRC out='$GOUT' sent=$(sent sent-pr))"
+done
+# e os predicados legítimos continuam a responder no mesmo repositório
+gr "$PR" git rev-parse --verify -q HEAD;      vp "rev-parse --verify HEAD responde com GIT_NO_LAZY_FETCH" aberto
+gr "$PR" git grep -q a HEAD;                  vp "grep -q <termo> HEAD responde com GIT_NO_LAZY_FETCH" aberto
+gr "$PR" git diff --quiet;                    vp "diff --quiet responde com GIT_NO_LAZY_FETCH" aberto
+gr "$PR" git ls-files --error-unmatch f.txt;  vp "ls-files --error-unmatch responde com GIT_NO_LAZY_FETCH" aberto
+# --- git falso no PATH: assevera o argv efectivo e o ambiente, que é o que pina o prefixo inteiro
+# (nenhuma mutação dos -c era apanhada por sentinelas: o config neutralizado não deixa rasto).
+mkdir -p "$T/fakegit"
+{ printf '#!/bin/sh\n# git falso: $1=config é a descoberta de filtros; o resto é o comando principal\n'
+  printf 'case "$1" in\n  config)\n'
+  printf '    [ -f "%s/fake-config-sleep" ] && sleep "$(cat "%s/fake-config-sleep")"\n' "$T" "$T"
+  printf '    [ -f "%s/fake-filtros" ] && cat "%s/fake-filtros"\n' "$T" "$T"
+  printf '    [ -f "%s/fake-config-rc" ] && exit "$(cat "%s/fake-config-rc")"\n' "$T" "$T"
+  printf '    exit 0 ;;\nesac\n'
+  printf '{ printf "%%s\\n" "$@"; printf "env:GIT_NO_LAZY_FETCH=%%s\\n" "${GIT_NO_LAZY_FETCH:-unset}"; } >"%s/git-argv"\n' "$T"
+  printf '[ -f "%s/fake-cmd-sleep" ] && sleep "$(cat "%s/fake-cmd-sleep")"\n' "$T" "$T"
+  printf 'exit 0\n'
+} >"$T/fakegit/git"; chmod +x "$T/fakegit/git"
+PREFIXO="-c core.fsmonitor= -c diff.external= -c diff.ignoreSubmodules=all"
+rm -f "$T/fake-filtros" "$T/fake-config-rc" "$T/fake-config-sleep" "$T/fake-cmd-sleep"
+rm -f "$T/git-argv"; PATH="$T/fakegit:$PATH" run --meaning open-on-success -- git diff --quiet
+argv="$(tr '\n' ' ' <"$T/git-argv")"
+[ "$argv" = "$PREFIXO diff --no-ext-diff --no-textconv --quiet env:GIT_NO_LAZY_FETCH=1 " ] \
+  && ok "argv do diff: os três -c, --no-ext-diff --no-textconv e GIT_NO_LAZY_FETCH=1 no ambiente" || bad "argv do diff: '$argv'"
+rm -f "$T/git-argv"; PATH="$T/fakegit:$PATH" run --meaning open-on-success -- git grep -q x HEAD
+argv="$(tr '\n' ' ' <"$T/git-argv")"
+[ "$argv" = "$PREFIXO grep -q x HEAD env:GIT_NO_LAZY_FETCH=1 " ] \
+  && ok "argv do grep: mesmo prefixo, sem as flags que só o diff leva" || bad "argv do grep: '$argv'"
+printf 'filter.a.clean\nfilter.b.smudge\n' >"$T/fake-filtros"
+rm -f "$T/git-argv"; PATH="$T/fakegit:$PATH" run --meaning open-on-success -- git ls-files --modified
+argv="$(tr '\n' ' ' <"$T/git-argv")"
+[ "$argv" = "$PREFIXO -c filter.a.clean= -c filter.b.smudge= ls-files --modified env:GIT_NO_LAZY_FETCH=1 " ] \
+  && ok "argv: cada filtro descoberto vira -c <chave>= a seguir ao prefixo fixo" || bad "argv com filtros: '$argv'"
+# Descoberta a falhar (rc fora de 0|1) com filtros já emitidos: indeterminado e o comando nem chega a correr.
+printf '128\n' >"$T/fake-config-rc"
+rm -f "$T/git-argv"; PATH="$T/fakegit:$PATH" run --meaning open-on-success -- git diff --quiet
+{ [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ ! -e "$T/git-argv" ]; } \
+  && ok "descoberta a falhar: indeterminado e o comando não corre (lista de filtros incompleta)" \
+  || bad "descoberta a falhar (rc=$RC out='$OUT' argv=$([ -e "$T/git-argv" ] && echo criado || echo nao))"
+rm -f "$T/fake-config-rc" "$T/fake-filtros"
+# O prazo do comando é o que sobra da descoberta: com descoberta de 3 s e --timeout 4, o total fica em ~4 s.
+# Se o comando recebesse o prazo inteiro seriam ~7 s. O limite inferior confirma que a descoberta mesmo dormiu.
+printf '3\n' >"$T/fake-config-sleep"; printf '10\n' >"$T/fake-cmd-sleep"
+rm -f "$T/git-argv"; SECONDS=0
+( cd "$SBX" && PATH="$T/fakegit:$PATH" "$TOBIN" 30 "$BASH_BIN" "$SCRIPT" --meaning open-on-success --timeout 4 -- git diff --quiet >"$T/o" 2>"$T/e" ); RC=$?
+OUT="$(<"$T/o")"
+{ [ "$RC" = 0 ] && [ "$OUT" = indeterminado ] && [ "$SECONDS" -ge 3 ] && [ "$SECONDS" -lt 6 ]; } \
+  && ok "o que a descoberta gasta sai do prazo do comando (--timeout 4, total ${SECONDS}s)" || bad "prazo total (rc=$RC out='$OUT' ${SECONDS}s)"
+rm -f "$T/fake-config-sleep" "$T/fake-cmd-sleep" "$T/git-argv"
 # --- Grafias legítimas dos quatro subcomandos, e valores fixos exactos
 for sub in "diff --numstat" "diff --no-ext-diff" "diff -z --name-only" "diff --stat" "diff -- f.txt" \
            "rev-parse --short HEAD" "rev-parse --short=7 HEAD" "rev-parse --abbrev-ref HEAD" "rev-parse --is-inside-work-tree" \
