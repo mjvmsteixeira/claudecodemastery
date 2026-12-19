@@ -34,9 +34,10 @@ n="$(printf '%s\n' "$TSV" | run append --cwd "$CWD")"
 [ "$n" = 3 ] && ok "primeira corrida: 3 itens novos" || bad "primeira corrida: '$n'"
 [ "$(grep -c '^### p-' "$L")" = 3 ] && ok "3 itens no ficheiro" || bad "itens no ficheiro"
 grep -q 'estado: por-triar · classe: — · confiança: —' "$L" && ok "formato do estado" || bad "formato do estado"
-grep -q '^- origem: s1 (2026-07-20) — 1 menções' "$L" && ok "formato da origem" || bad "formato da origem"
-grep -q '^- bloco: Devíamos rodar a chave do vault-init' "$L" && ok "bloco = primeira linha" || bad "bloco"
-grep -q 'segunda linha' "$L" && bad "só a primeira linha do bloco" || ok "só a primeira linha do bloco"
+grep -q '^- origem: s1 (2026-07-20) — 1 menção' "$L" && ok "formato da origem" || bad "formato da origem"
+grep -q '^> Devíamos rodar a chave do vault-init$' "$L" && grep -q '^> segunda linha$' "$L" && ok "bloco inteiro em citação, uma linha por segmento" || bad "bloco inteiro"
+BL="$(printf 'x%.0s' $(seq 1 400)) FIM"; printf 's8\t2026-10-02\tuser\t%s\n' "$(b64 "## Cabeçalho ⏎ cauda vault-init $BL")" | run append --cwd "$T/longo" >/dev/null
+grep -q '^> cauda vault-init x.* FIM$' "$(run path --cwd "$T/longo")" && ok "bloco longo não é truncado" || bad "bloco longo truncado"
 . "$SCAN"; k="$(printf '%s' "$B1" | bloco_chave)"
 grep -q "^### p-${k:0:6} · " "$L" && ok "id = p- + 6 primeiros de bloco_chave" || bad "id"
 grep -qi 'apagar' "$L" && grep -qi 'estado' "$L" && ok "cabeçalho explica editar/apagar" || bad "cabeçalho"
@@ -78,6 +79,9 @@ grep -q 'Falta decidir oculto texto' "$L3" && ok "texto legível preservado" || 
 # Nada é apagado; HOME real intocado
 [ -e "$p1" ] || ok "path não cria ficheiros"
 [ -d "$HOME/.prumo/pendentes" ] && ok "ledgers dentro do HOME de teste" || bad "HOME de teste"
+
+# Bloco com cabeçalhos não parte a estrutura
+L4="$(run path --cwd "$T/longo")"; [ "$(grep -c "^## " "$L4")" = 0 ] && ok "cabeçalho dentro do bloco fica em citação" || bad "estrutura"
 
 # Argumentos
 run bogus --cwd "$CWD" >/dev/null 2>&1; [ $? = 2 ] && ok "subcomando desconhecido: exit 2" || bad "subcomando"

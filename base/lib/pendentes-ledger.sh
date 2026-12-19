@@ -6,7 +6,7 @@
 # Ledger: ~/.prumo/pendentes/<basename>-<sha12>.md, sha12 = 12 primeiros hex do sha256 do caminho
 #   absoluto do projecto. Identidade é o caminho, nunca o nome da pasta. Fora de qualquer repo.
 # append: anexa os blocos cujo id (p- + 6 primeiros caracteres de bloco_chave, a função do scan)
-#   ainda não está no ledger, como itens `por-triar`; imprime o número de itens novos.
+#   ainda não está no ledger, como itens `por-triar` (bloco inteiro neutralizado, em citação `> `); imprime o número de itens novos.
 #   Só cria e anexa: nunca apaga nem reescreve o que já lá está.
 set -uo pipefail
 
@@ -35,14 +35,16 @@ LEDGER="$HOME/.prumo/pendentes/$NOME-$SHA12.md"
 
 if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
 
-# Remove Cc e Cf (RLO, espaço de largura zero, ...) e trata separadores como espaço: o ledger é lido por pessoas.
+# Uma linha por segmento do bloco (separador " ⏎ "), sem Cc nem Cf (RLO, espaço de largura zero, ...) e com
+# separadores tratados como espaço: o ledger é lido por pessoas.
 IFS= read -r -d '' PY_LIMPA <<'PYEOF'
 import sys, unicodedata
-t = sys.stdin.read().split("\n")[0].split(" ⏎ ")[0]
-t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") or c == "\t" else c
-            for c in t if unicodedata.category(c) not in ("Cc", "Cf") or c == "\t")
-t = " ".join(t.split())
-sys.stdout.write(t)
+def limpa(t):
+    t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") or c == "\t" else c
+                for c in t if unicodedata.category(c) not in ("Cc", "Cf") or c == "\t")
+    return " ".join(t.split())
+t = sys.stdin.read().replace("\n", " ⏎ ")
+sys.stdout.write("\n".join(limpa(x) for x in t.split(" ⏎ ")) + "\n")
 PYEOF
 
 mkdir -p "$(dirname "$LEDGER")"
@@ -68,16 +70,18 @@ $EXISTENTES
 " in *"
 $id
 "*) continue ;; esac
-  linha="$(printf '%s' "$bloco" | python3 -I -c "$PY_LIMPA")"
-  linha="${linha:0:200}"
-  titulo="${linha:0:80}"
+  limpo="$(printf '%s' "$bloco" | python3 -I -c "$PY_LIMPA")"
+  titulo="$(printf '%s\n' "$limpo" | sed -n '1p')"
+  titulo="${titulo:0:80}"
   sessao_l="$(printf '%s' "$sessao" | tr -cd 'A-Za-z0-9._-')"
   data_l="$(printf '%s' "$data" | tr -cd '0-9-')"
   {
     printf '### %s · %s\n' "$id" "$titulo"
     printf -- '- estado: por-triar · classe: — · confiança: —\n'
-    printf -- '- origem: %s (%s) — 1 menções\n' "$sessao_l" "$data_l"
-    printf -- '- bloco: %s\n\n' "$linha"
+    printf -- '- origem: %s (%s) — 1 menção\n' "$sessao_l" "$data_l"
+    printf -- '- bloco:\n'
+    printf '%s\n' "$limpo" | sed 's/^/> /'
+    printf '\n'
   } >> "$LEDGER"
   EXISTENTES="$EXISTENTES
 $id"
