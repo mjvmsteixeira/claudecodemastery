@@ -198,5 +198,26 @@ esperar "caminho com espaços: não é caminho declarável" "$(run "$P")" "nenhu
 novo; : > "$P/BACKLOG.md"
 r="$(bash "$DEST" --cwd "$P" 2>&1 >/dev/null)"; esperar "caminho feliz não escreve em stderr" "$r" ""
 
+# --- cwd acima do repositório: desce aos subdirectórios com .git (nunca sobe)
+novo; mkdir -p "$P/repo/.git" "$P/repo/docs/decisions" "$P/outro/.git"
+esperar "cwd sem destino, um repositório abaixo com destino: esse" "$(run "$P")" "decisoes${TAB}$P/repo/docs/decisions"
+esperar "o repositório abaixo, só com .git e sem destino, é ignorado" "$(run "$P/outro")" "nenhum"
+: > "$P/BACKLOG.md"
+esperar "o destino do próprio cwd ganha ao do repositório abaixo" "$(run "$P")" "backlog${TAB}$P/BACKLOG.md"
+rm "$P/BACKLOG.md"
+mkdir -p "$P/repo2/.git"; : > "$P/repo2/BACKLOG.md"
+esperar "dois repositórios abaixo com destino: nenhum" "$(run "$P")" "nenhum"
+rm -rf "$P/repo2/.git"; printf 'gitdir: /algures/.git/worktrees/x\n' > "$P/repo2/.git"
+esperar "um .git que é ficheiro (worktree) não conta" "$(run "$P")" "decisoes${TAB}$P/repo/docs/decisions"
+novo; mkdir -p "$P/a/b/.git" "$P/a/b/docs/decisions"
+esperar "um repositório a dois níveis abaixo não é procurado" "$(run "$P")" "nenhum"
+novo; mkdir -p "$P/repo/.git" "$P/repo/docs/decisions"; : > "$P/ext.md"; : > "$P/BACKLOG.md"
+printf 'O backlog é `/etc/hosts`\n' > "$P/CLAUDE.md"
+esperar "declaração perigosa no cwd: nenhum, não desce" "$(run "$P")" "nenhum"
+rm "$P/BACKLOG.md" "$P/CLAUDE.md"; mkdir -p "$P/rep3/.git"; ln -s "$T" "$P/rep3/BACKLOG.md"
+esperar "um repositório abaixo com destino perigoso: nenhum" "$(run "$P")" "nenhum"
+novo; mkdir -p "$P/repo/.git/x"; : > "$P/repo/BACKLOG.md"; ln -s "$P/repo" "$P/atalho"
+esperar "cwd é um symlink para um repositório, que tem destino" "$(run "$P/atalho")" "backlog${TAB}$P/repo/BACKLOG.md"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
