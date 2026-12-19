@@ -9,9 +9,10 @@
 #   (2+, 124 timeout, 126/127 não executável ou em falta, sinais) é `indeterminado`, nunca `fechado`.
 # Allowlist de verbos: test [ ls stat cat head tail wc grep rg find jq git curl true false, e caminhos *.sh
 #   dentro de --project-root (sem --project-root nenhum .sh é aceite; sem `..`, sem symlink, regular e executável).
-#   git: log show tag status diff ls-files rev-parse grep branch remote (tag/branch só em listagem; grep sem -O/--open-files-in-pager).
-#     log/show/diff levam --no-ext-diff --no-textconv forçados (diff.external e textconv executam programas do .git/config).
-#   curl: sem -o -O -T -d --data* -F --json -K, -X só GET/HEAD; força -s -m <timeout>.
+#   git: log show status diff ls-files rev-parse grep branch tag remote; flags por allowlist exacta de cada subcomando (o git aceita
+#     prefixos únicos, uma denylist não fecha a classe). Prefixo -c core.fsmonitor= -c diff.external=; log/show/diff levam
+#     --no-ext-diff --no-textconv. tag/branch só em listagem; remote só sem args, -v ou get-url.
+#   curl: allowlist -s -f -I -L -m N (e longas equivalentes); resto recusado; -q primeiro; força -s -m <timeout> no fim.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
 # --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm.
 #   PENDENTES_PREDICATE_TIMEOUT_IMPL=perl força o fallback perl (existe só para os testes exercitarem os dois caminhos).
@@ -19,6 +20,28 @@ set -uo pipefail
 
 uso() { echo "uso: pendentes-predicate.sh --meaning open-on-success|open-on-failure [--timeout N] [--project-root <dir>] -- <comando> [args…]" >&2; exit 2; }
 recusa() { echo "pendentes-predicate: recusado: $1" >&2; exit 2; }
+
+# Flags permitidas por subcomando git, por igualdade exacta: o parse-options do git aceita prefixos únicos
+# (--open-f=...), por isso uma lista de recusas não fecha a classe. Número em -N e --max-count=N validado.
+git_flag_ok() {
+  local v
+  case "$1:$2" in
+    log:--max-count=*) v="${2#--max-count=}"; case "$v" in ''|*[!0-9]*) return 1 ;; esac; return 0 ;;
+    log:-[0-9]*) v="${2#-}"; case "$v" in *[!0-9]*) return 1 ;; esac; return 0 ;;
+    grep:-q|grep:-i|grep:-n|grep:-l|grep:-c|grep:-w|grep:-F|grep:-E|grep:-e) return 0 ;;
+    log:--oneline|log:--no-merges|log:--all|log:-p|log:--format=*|log:--grep=*|log:--author=*|log:--since=*|log:--until=*) return 0 ;;
+    show:--oneline|show:-s|show:-p|show:--stat|show:--name-only|show:--format=*) return 0 ;;
+    diff:-p|diff:--stat|diff:--name-only|diff:--name-status|diff:--quiet|diff:--exit-code|diff:--cached) return 0 ;;
+    status:--porcelain|status:-s|status:--short|status:-b|status:--branch) return 0 ;;
+    ls-files:--error-unmatch|ls-files:--cached|ls-files:--others|ls-files:--exclude-standard|ls-files:--modified|ls-files:--deleted) return 0 ;;
+    rev-parse:--verify|rev-parse:-q|rev-parse:--quiet|rev-parse:--abbrev-ref|rev-parse:--is-inside-work-tree|rev-parse:--show-toplevel|rev-parse:--git-dir) return 0 ;;
+    branch:--list|branch:-l|branch:-a|branch:-r|branch:--all|branch:--remotes|branch:--show-current|branch:-v|branch:-vv|branch:--verbose) return 0 ;;
+    branch:--contains|branch:--contains=*|branch:--merged|branch:--merged=*|branch:--no-merged|branch:--no-merged=*|branch:--points-at|branch:--points-at=*|branch:--format=*|branch:--sort=*) return 0 ;;
+    tag:--list|tag:-l|tag:--contains|tag:--contains=*|tag:--merged|tag:--merged=*|tag:--no-merged|tag:--no-merged=*|tag:--points-at|tag:--points-at=*|tag:--format=*|tag:--sort=*) return 0 ;;
+    remote:-v|remote:--verbose) return 0 ;;
+  esac
+  return 1
+}
 
 MEANING=""; TMO=10; ROOT=""
 while [ $# -gt 0 ]; do
@@ -64,55 +87,53 @@ case "$VERBO" in
   git)
     SUB="${ARGS[0]:-}"
     case "$SUB" in
-      log|show|status|diff|ls-files|rev-parse|grep) ;;
-      tag|branch|remote) ;;
+      log|show|status|diff|ls-files|rev-parse|grep|branch|tag|remote) ;;
       *) recusa "git: subcomando '$SUB' (verbo git recusado)" ;;
     esac
-    LISTA=0; POSICIONAL=0; i=0
+    REST=(); LISTA=0; POSICIONAL=0; PRIMEIRO=""; FIM=0; ESPERA=0; i=0
     for a in "${ARGS[@]}"; do
       i=$((i+1)); [ "$i" = 1 ] && continue
+      if [ "$ESPERA" = 1 ]; then ESPERA=0; REST+=("$a"); continue; fi
+      if [ "$FIM" = 1 ]; then POSICIONAL=1; REST+=("$a"); continue; fi
       case "$a" in
-        --output|--output=*) recusa "git: $a escreve ficheiros" ;;
-        --ext-diff|--textconv) recusa "git: $a executa programas do .git/config" ;;
-        --list|-l|--contains|--contains=*|--no-contains|--points-at|--points-at=*|--merged|--merged=*|--no-merged|--no-merged=*|--show-current|--sort=*|--format=*) LISTA=1 ;;
+        --) FIM=1 ;;
+        -*)
+          git_flag_ok "$SUB" "$a" || recusa "git $SUB: opção '$a' fora da allowlist"
+          [ "$SUB:$a" = "grep:-e" ] && ESPERA=1
+          case "$SUB:$a" in
+            branch:--list|branch:-l|branch:--show-current|branch:--contains*|branch:--merged*|branch:--no-merged*|branch:--points-at*) LISTA=1 ;;
+            tag:--list|tag:-l|tag:--contains*|tag:--merged*|tag:--no-merged*|tag:--points-at*) LISTA=1 ;;
+          esac ;;
+        *) POSICIONAL=1; [ -n "$PRIMEIRO" ] || PRIMEIRO="$a" ;;
       esac
-      case "$SUB:$a" in
-        grep:-O*|grep:--open-files-in-pager*|grep:-[!-]*O*) recusa "git grep: $a executa um pager arbitrário" ;;
-        branch:-d|branch:-D|branch:--delete|branch:-m|branch:-M|branch:--move|branch:-c|branch:-C|branch:--copy|branch:-f|branch:--force|branch:-u|branch:--set-upstream-to*|branch:--unset-upstream|branch:--edit-description|branch:-t|branch:--track*|branch:--create-reflog) recusa "git branch $a altera refs" ;;
-        tag:-d|tag:--delete|tag:-a|tag:-s|tag:-u|tag:-f|tag:--force|tag:-m|tag:-F|tag:-e|tag:--annotate|tag:--sign) recusa "git tag $a altera refs" ;;
-      esac
-      case "$a" in -*) ;; *) POSICIONAL=1 ;; esac
+      REST+=("$a")
     done
     case "$SUB" in
       branch|tag) [ "$POSICIONAL" = 0 ] || [ "$LISTA" = 1 ] || recusa "git $SUB com argumento posicional cria ref (usar --list)" ;;
-      remote)
-        case "${ARGS[1]:-}" in ''|-v|--verbose|get-url|show) ;; *) recusa "git remote ${ARGS[1]:-} altera configuração" ;; esac ;;
+      remote) [ -z "$PRIMEIRO" ] || [ "$PRIMEIRO" = get-url ] || recusa "git remote $PRIMEIRO (só get-url; show usa a rede)" ;;
     esac
+    # -c core.fsmonitor= e diff.external= anulam programas nomeados no .git/config do repositório
+    GITBASE=(git -c core.fsmonitor= -c diff.external=)
     case "$SUB" in
-      log|show|diff) CMD=(git "$SUB" --no-ext-diff --no-textconv "${ARGS[@]:1}") ;;
-      *) CMD=(git "${ARGS[@]}") ;;
+      log|show|diff) CMD=("${GITBASE[@]}" "$SUB" --no-ext-diff --no-textconv ${REST[@]+"${REST[@]}"}) ;;
+      *) CMD=("${GITBASE[@]}" "$SUB" ${REST[@]+"${REST[@]}"}) ;;
     esac ;;
   curl)
-    i=0; N=${#ARGS[@]}
+    REST=(); i=0; N=${#ARGS[@]}
     while [ "$i" -lt "$N" ]; do
       a="${ARGS[$i]}"; i=$((i+1))
       case "$a" in
-        --output|--output=*|--remote-name*|--upload-file*|--data*|--form*|--json*|--config*|--create-dirs|--dump-header*|--trace*|--cookie-jar*) recusa "curl: $a recusado" ;;
-        -X|--request)
+        -s|--silent|-f|--fail|-I|--head|-L|--location) ;;
+        -m|--max-time)
           v="${ARGS[$i]:-}"; i=$((i+1))
-          case "$v" in GET|HEAD) ;; *) recusa "curl: -X $v (só GET ou HEAD)" ;; esac ;;
-        --request=*)
-          case "${a#--request=}" in GET|HEAD) ;; *) recusa "curl: $a (só GET ou HEAD)" ;; esac ;;
-        -X?*)
-          case "${a#-X}" in GET|HEAD) ;; *) recusa "curl: $a (só GET ou HEAD)" ;; esac ;;
-        --*) ;;
-        -?*)
-          case "$a" in
-            *[oOTdFK]*) recusa "curl: $a contém opção de escrita/envio" ;;
-          esac ;;
+          case "$v" in ''|*[!0-9]*) recusa "curl: $a exige um número" ;; esac
+          REST+=("$a" "$v"); continue ;;
+        -*) recusa "curl: opção '$a' fora da allowlist" ;;
       esac
+      REST+=("$a")
     done
-    CMD=(curl -s -m "$TMO" "${ARGS[@]}") ;;
+    # -q primeiro ignora ~/.curlrc; -s -m <timeout> vêm no fim para vencerem qualquer -m do chamador
+    CMD=(curl -q ${REST[@]+"${REST[@]}"} -s -m "$TMO") ;;
   *.sh)
     [ -n "$ROOT" ] || recusa "$VERBO: .sh sem --project-root"
     case "$VERBO" in */*) ;; *) recusa "$VERBO: .sh sem caminho" ;; esac
