@@ -34,9 +34,9 @@ Exemplo:
 
 ## Resolvidos
 
-Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alta. A prova vai na mesma linha: o comando, o `meaning` e o que saiu. Com o `meaning` à vista, o leitor audita a prova; foi um `meaning` trocado que já custou um item.
+Um item só aqui entra com predicado, veredicto `fechado` **e** `confiança` alta. A prova vai na mesma linha: o comando, o `meaning` e o que saiu. O lançador devolve só o veredicto (descarta stdout e stderr do comando), por isso «o que saiu» é o veredicto e, quando se deriva dele e do `meaning`, o código de saída. Não se cita output do comando que o lançador não devolveu. Com o `meaning` à vista, o leitor audita a prova; foi um `meaning` trocado que já custou um item.
 
-> - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` saiu 0 com 0 erros, `open-on-failure` → fechado.
+> - Erro de validação do plugin X: `./scripts/validate.sh --plugin X` saiu 0, `open-on-failure` → fechado.
 > - Serviço local a responder: `curl -sf -m 3 http://127.0.0.1:<porta>/api/tags` saiu 0, `open-on-failure` → fechado.
 
 Um resolvido sem prova ao lado não se escreve. O veredicto vale para o momento desta corrida.
@@ -53,7 +53,7 @@ Vão para aqui:
 - Um item sem predicado. **Nunca** aparece em Resolvidos.
 - Um `fechado` com `confiança` média ou baixa. Dar um `fechado` assim por resolvido é o erro que a fase existe para evitar; o relatório diz o que o predicado mediu e pergunta ao humano se isso fecha o pendente.
 
-## Recall fraco: «não encontrei» não é «não existe»
+## Recall fraco: o que o detector não encontra pode existir
 
 O detector foi calibrado contra um estilo de fecho de turno estável (listas de «o que fica em aberto» no fim das respostas). Noutro projecto o recall cai. Um zero confiante seria uma verificação a validar a condição errada: «nada pendente» quando o detector só não reconheceu a linguagem.
 
@@ -76,7 +76,7 @@ Stdout vazio com exit 0 lê-se como «sem pendentes» e não é: ler sempre o st
 
 Com N sessões e K blocos:
 
-- **N de 20 ou mais e K inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e K ao lado, e propõe alargar os padrões.
+- **N de 20 ou mais e K inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e K ao lado, e propõe uma acção que sobreviva às actualizações do plugin (ver o exemplo abaixo).
 - **N = 0** (só existe a sessão viva, ou todas as sessões têm menos de duas mensagens): não houve o que varrer. O relatório diz isso, e não escreve «sem blocos nestas 0 sessões» nem «sem pendentes»: zero sessões não é um resultado sobre pendentes.
 - **N entre 1 e 19 e K = 0:** «Sem blocos nestas N sessões», observação sobre o scan.
 - **Caso contrário:** relatório normal.
@@ -87,6 +87,6 @@ O limiar (20 e N/10) é uma ordem de grandeza, não calibrada com dados de vári
 
 Quando K é pequeno (recall fraco, ou N de 1 a 19 com K = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
 
-> O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: alargar os padrões em `deteccao.md` e voltar a varrer.
+> O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: ler o fecho da sessão mais recente e acrescentar ao ledger, à mão, o que ficou em aberto (o ledger vive fora do plugin e sobrevive às actualizações). Os padrões de detecção fazem parte do plugin: um fecho de turno real deste projecto, levado ao mantenedor, é o que permite alargá-los.
 
 > 2 abertos, dos 3 blocos reconhecidos em 42 sessões. O pior: um ficheiro com credenciais ainda em disco.

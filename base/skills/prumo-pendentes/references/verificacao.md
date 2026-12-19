@@ -42,11 +42,24 @@ Exemplos: «apagar o token que ficou em disco» usa `test -e /caminho/absoluto/t
 
 **Artefactos não versionados dependem do directório de onde o predicado corre.** Um ficheiro gitignored (um `graphify-out/`, uma cópia de segurança) existe no checkout principal e não existe num worktree, por isso o mesmo `test -e` dá veredictos opostos conforme o `cwd`. Um predicado que parece certo e responde sobre outro directório é o mesmo erro do til. Escrever o caminho absoluto para onde o artefacto realmente vive, nunca confiar no `cwd`, e nunca ler a ausência num worktree como prova de remoção.
 
-**Três limites a conhecer:**
+**Um `fechado` obtido por exit 1 só prova resolução se o alvo do predicado estiver confirmado.** Num predicado `open-on-success`, o exit 1 diz duas coisas ao mesmo tempo: «o pendente está resolvido» e «apontei para o sítio errado». O lançador não as distingue. Provado:
+
+```
+git grep -q TERMO HEAD -- src-errado   open-on-success → fechado  (o termo continua em HEAD:src/a.c)
+git grep -q TERMO HEAD -- src          open-on-success → aberto
+test -e <caminho com uma letra trocada> open-on-success → fechado
+```
+
+O til e o artefacto não versionado (acima) são duas origens. As outras duas: um **caminho ou pathspec inventado** (nome de ficheiro ou directório que nunca existiu, ou com um erro de escrita) e um **directório pai ilegível** (`test -e` sobre um filho dá exit 1 sem poder ver o filho). Sem o alvo confirmado, um `fechado` por exit 1 é indistinguível de um engano de escrita.
+
+Antes de aceitar esse `fechado`, confirmar o alvo pela positiva com um segundo predicado cujo resultado esperado já se conhece: `git ls-files --error-unmatch <caminho ou pathspec>` (0 = existe e está versionado), ou `test -d <directório pai>` e `ls <directório pai>` (0 = o pai existe e lê-se). Inverter o `meaning` do mesmo predicado **não** serve de confirmação: o exit 1 é o mesmo e o veredicto vira por construção. A correcção estrutural fica para a fase 3.
+
+**Quatro limites a conhecer:**
 
 - **`git grep` sem pathspec apanha a documentação do próprio pendente.** Um termo que só existe num plano ou backlog dá `fechado` sobre `HEAD` inteiro e `aberto` com `-- src`. Delimitar sempre por pathspec (`-- <caminho>` do código), ou escolher um termo que só exista com o trabalho feito.
 - **`git diff --quiet` sem `HEAD` não vê trabalho em staging:** com a alteração já em `git add`, dá `fechado`. Usar `git diff --quiet HEAD`.
 - **Ficheiros não rastreados não são apanhados por nenhum predicado permitido** (`git ls-files --others` sai sempre 0). «Há ficheiros novos por adicionar?» é `só-humano`.
+- **Git LFS:** o lançador neutraliza os filtros do repositório, por isso `git diff --quiet HEAD` compara o ponteiro LFS com o blob e pode dar `aberto` a mais. O erro cai do lado seguro (nunca dá um falso resolvido), mas um `aberto` sobre um repositório com LFS pode ser só isto.
 
 **Padrões de `grep` são literais:** sem alternação (`|` é recusado), sem âncoras (`$` é recusado, logo `'x$'` não passa). Para alternar, `-e a -e b`.
 

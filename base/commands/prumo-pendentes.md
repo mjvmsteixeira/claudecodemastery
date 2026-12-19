@@ -31,7 +31,7 @@ Seguir a skill `prumo-pendentes`, por esta ordem:
 1. Varrer e registar (secção `Acção` da skill). Dizer ao utilizador onde fica o ledger.
 2. Agrupar os itens `por-triar` por assunto, classificar e propor predicado (secção `Triagem`).
 3. Correr cada predicado com `pendentes-predicate.sh`. `indeterminado` conta como aberto, com a razão.
-4. Relatar: abertos primeiro, depois `indeterminado` («não verificável agora»), `só-humano`, e por fim os `fechado` com a prova de cada um.
+4. Relatar na forma de `references/relatorio.md` da skill: estrutura, limites por balde e regra do recall fraco, incluindo a linha de conclusão com «dos K blocos reconhecidos em N sessões». A estrutura vive só lá; este command não a repete.
 
 ## Notas
 

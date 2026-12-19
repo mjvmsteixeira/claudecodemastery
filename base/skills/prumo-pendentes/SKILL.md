@@ -9,7 +9,7 @@ Skill de entrada para o ledger de pendentes. Procura nas transcrições do proje
 
 ## Âmbito
 
-Pipeline em seis passos: varrer, detectar, deduplicar e registar (passos 1 a 4, só scripts); agrupar, classificar e propor predicado (passos 5 e 6, leitura de um modelo).
+Pipeline em cinco passos (numerados 1 a 3, 5 e 6): varrer, detectar, deduplicar e registar (passos 1 a 3, só scripts); agrupar, classificar e propor predicado (passos 5 e 6, leitura de um modelo).
 
 - **Faz:** varrer as transcrições, registar cada bloco novo como item `por-triar`, agrupar os blocos por assunto, classificar cada item com `confiança` e `porquê`, e propor um predicado read-only que o lançador corre para dizer se o pendente ainda está aberto.
 - **Não faz (fases posteriores):** gravar a triagem no ledger e promover um item a tarefa ou decisão. Até lá, `classe` e `confiança` ficam na resposta ao utilizador; o ledger continua com `—`.
@@ -53,7 +53,7 @@ Corre depois da secção `Acção`, sobre os itens `por-triar` do ledger. É tra
 
 ### 5. Agrupar
 
-O mesmo pendente reaparece com palavras diferentes em sessões diferentes. Num ledger real de 107 blocos, 14 eram sobre o mesmo controlo de conformidade, 13 sobre um `secret_id`, 9 sobre um `vault-init`, 7 sobre um `set-embedder` e 6 sobre o Ollama. Agrupar pelo assunto, não pela forma da frase. Um grupo é um item, e guarda todas as origens (ids `p-…` dos blocos). O alvo é da ordem de 15 a 20 assuntos para 100 blocos; é uma ordem de grandeza, não um critério.
+O mesmo pendente reaparece com palavras diferentes em sessões diferentes. Num ledger real de 107 blocos, os cinco maiores grupos tinham 14, 13, 9, 7 e 6 blocos. Agrupar pelo assunto, não pela forma da frase. Um grupo é um item, e guarda todas as origens (ids `p-…` dos blocos). O alvo é da ordem de 15 a 20 assuntos para 100 blocos; é uma ordem de grandeza, não um critério.
 
 Dois blocos só se fundem se o desfecho de um decidir o do outro. Mesmo tema com pedidos distintos ficam separados.
 
