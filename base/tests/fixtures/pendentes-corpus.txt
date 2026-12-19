@@ -1,93 +1,99 @@
-### 21 blocos — 18 com pendência, 3 sem (os três últimos)
+### 23 blocos — 19 PENDENCIA, 4 NEGATIVO. Convenção: o sufixo literal ` · PENDENCIA` ou ` · NEGATIVO` no cabeçalho de cada bloco é a verdade esperada; a posição não conta.
 
-===== [2025-03-04] assistant
+===== [2025-03-04] assistant · PENDENCIA
 ## O que fica em aberto
 **1. A decisão que bloqueia o resto.** O `README` do módulo `relatorios` diz que a exportação corre "uma vez por trimestre" e o agendador de teste corre diária. Falta decidires qual dos dois vale. Se for a diária, a ordem é `make plano` → `make aplicar`, e ambos escrevem na pasta partilhada, por isso não avanço sem o teu sim.
 **2. Chave de teste em claro** no histórico desta sessão. Local, mas trocá-la é barato.
 **3. O certificado de demonstração expira por volta de 12 de junho.** O sintoma vai repetir-se.
 **4. Os 3 modelos em falta** na pasta `modelos/` — a própria mensagem diz "ficará para a fase 2".
 
-===== [2025-03-04] assistant
+===== [2025-03-04] assistant · PENDENCIA
 ## Fica em aberto
 **Revisão humana** dos 9 ficheiros de exemplo. Os do módulo de facturação produzem peças com efeito fiscal; o `fatura-modelo.md` não foi comparado com o formulário oficial.
 **Inventário `TAB-X-*`** — destranca as duas tabelas de correspondência e corrige o comando `/auditar-loja`.
 **Higiene** — a chave de teste apareceu em claro, e tens 4 versões da biblioteca `lumen-core` na cache.
 
-===== [2025-03-05] assistant
+===== [2025-03-05] assistant · PENDENCIA
 ## O que fica pendente
 **Validação do contrato de API.** É o mais importante. O esquema novo muda o campo `estado` e dois clientes ainda o lêem como texto. Enquanto não passarem pela equipa de integração, o servidor mantém os dois formatos — mas isso é um travão, não uma validação.
 **7 testes por escrever** no pacote `cestos`. Dívida assumida, com falha ruidosa.
 **Do resto da sessão:** a decisão sobre a cache partilhada e a rotação da chave do robô de CI.
 
-===== [2025-03-05] assistant
+===== [2025-03-05] assistant · PENDENCIA
 Fica por decidir o que suscitou tudo isto: se a cache `redis-aux` deve existir no ambiente de desenvolvimento ou só no de produção. O comando `make cache --plano` só responde depois de `make cache --aplicar`, e isso escreve no serviço, por isso não avanço sem decisão tua.
 
-===== [2025-03-06] assistant
+===== [2025-03-06] assistant · PENDENCIA
 Fica pendente, do que apareceu pelo caminho e não toquei:
 1. **O robô `ci-bot` a falhar** — o script cai para a conta de administrador e avisa disso. Provável chave expirada. Entretanto tudo o que corre no pipeline tem mais poder do que devia.
 2. **Palavra-passe de demonstração** visível no output desta sessão.
 
-===== [2025-03-06] assistant
+===== [2025-03-06] assistant · PENDENCIA
 O que falta, por ordem:
 1. **Verificação cruzada:** dois revisores por cada achado grave das três lentes.
 2. **Vaga de correcção:** um corrector para todos os achados confirmados, seguida de nova revisão.
 3. **Publicação:** versão 2.0.0 de todos os pacotes, com notas de alterações.
 4. **Limpeza:** removo as 4 cópias de trabalho e mostro-te as decisões que tomei por ti.
 
-===== [2025-03-07] assistant
+===== [2025-03-07] assistant · PENDENCIA
 Ficou de fora, de propósito:
 - **Pasta principal:** está noutro ramo, de outra sessão, com 3 ficheiros alterados por gravar.
 - **Versões antigas na cache:** são removidas pela própria ferramenta e podem estar em uso.
 - **Rascunhos de Janeiro em `notas/rascunhos/`:** pertencem a outro plano.
 Falta decidir um ramo. O `fix/rodape-antigo` não tem nenhum commit que já não esteja no `principal`. Apago-o no local e no remoto?
 
-===== [2025-03-07] assistant
+===== [2025-03-07] assistant · PENDENCIA
 Fica para depois, por ordem:
 1. Ligação ao vivo: crio a ligação simbólica e aceitas o recarregamento a quente.
 2. Envio e pedido de integração: decides tu.
 
-===== [2025-03-10] assistant
+===== [2025-03-10] assistant · PENDENCIA
 Resumi a migração do formulário de contacto e o novo validador de campos. O ponto que mais pesa é o tempo de resposta: passou de 900 ms para 240 ms no percurso comum.
 Entretanto reparei que o ficheiro `acessos-temp.json` continua na pasta de partilha com a chave de administração em claro, desde Fevereiro. Não lhe mexi. Voltando ao validador: o campo do código postal aceita agora os dois formatos, e o teste de regressão cobre os 14 casos da lista.
 
-===== [2025-03-11] assistant
+===== [2025-03-11] assistant · PENDENCIA
 Ofereci-te escrever a ligação entre o aviso de divergência e o relatório de falhas, e não o fiz. O resto da ronda ficou fechado: os 11 testes passam e o registo de alterações está actualizado.
 
-===== [2025-03-12] assistant
+===== [2025-03-12] assistant · PENDENCIA
 A verificação ao vivo fica para uma sessão nova, depois de 20 de Abril, quando o ambiente de ensaio voltar a estar livre. O código está pronto e os testes locais passam.
 
-===== [2025-03-12] assistant
+===== [2025-03-12] assistant · PENDENCIA
 Continua em aberto o **mapeamento `TAB-X-*`**, com a nota que te deixei: as tabelas de preços e de descontos existem nos ficheiros do módulo de facturação. São os comandos que não as vêem — pode ser mais fácil do que parecia.
 
-===== [2025-03-13] assistant
+===== [2025-03-13] assistant · PENDENCIA
 Duas coisas que ficaram por decidir, ambas com informação nova que não tinha no início:
 O **limite de tentativas** do reenvio não tem parâmetro suportado — sai de `2 × intervalo` lido da configuração do serviço, e dá 4 para um catálogo de 300 mil linhas.
 O **serviço de pesquisa local** está em baixo, e é o que separa o modo `producao` de ser um interruptor em vez de um corte.
 Próximo passo, menos de dois minutos: arrancar o serviço e correr o `/diagnostico-pesquisa`.
 
-===== [2025-03-13] assistant
+===== [2025-03-13] assistant · PENDENCIA
 **A escolha do formato ficou em aberto por minha decisão.** A migração apagou a identidade do conversor, e o catálogo agora assume `csv` sem o registar. Fixá-lo evita uma troca silenciosa numa actualização, mas fixa a opção pior para o teu caso misto. É uma decisão de duas pontas e não a tomei por ti.
 
-===== [2025-03-13] assistant
+===== [2025-03-13] assistant · PENDENCIA
 Ficam pendentes dois pontos que não bloqueiam a entrega: o ícone da aplicação, que é uma escolha de marca tua, e os endereços de rede do módulo de envio, que dependem da instalação. Faço a junção no `principal` e a etiqueta `v2.0.1` quando disseres.
 
-===== [2025-03-14] assistant
+===== [2025-03-14] assistant · PENDENCIA
 Do que fica em aberto, nada é código. Por ordem de prazo: o **certificado de demonstração expira a 12 de Junho**, a **chave do robô** ficou exposta duas vezes hoje e convém rodá-la, e a **reconstrução do índice** espera por um momento sem sessões abertas.
 E há uma pergunta que só tu podes levar adiante: o **B3** precisa que alguém da equipa de integração passe a lista dos controlos de acesso e diga se existem regras de governação.
 
-===== [2025-03-14] assistant
+===== [2025-03-14] assistant · PENDENCIA
 Em aberto: a rotação da chave do robô a **30 de Maio**, e a reconstrução do índice quando não houver sessões abertas. No backlog fica o B1 (escolha do formato) e o B2 (58 pedidos sem verbo de reenvio).
 
-===== [2025-03-17] assistant
+===== [2025-03-17] assistant · PENDENCIA
 Falta só `/actualizar lumen-core` + `/recarregar`. Com os ficheiros de exemplo validados por ti, ficam em aberto: o **inventário `TAB-X-*`**, a **rotação da chave** por volta de 30 de Maio, e o **`acessos-temp.json` com a chave de administração em disco**, que a tua regra marca como pendente para o cofre da empresa.
 
-===== [2025-03-18] assistant
+===== [2025-03-15] user · PENDENCIA
+Já fechei o validador de campos. Escrevi no registo que a migração das alcunhas só entra quando existir a segunda cópia da base, e fica por fazer na fase 2 ou 3. Entretanto repara no relatório mensal: a coluna dos totais está desalinhada.
+
+===== [2025-03-18] assistant · NEGATIVO
 ## Ficam de fora, correctamente
 Os outros 8 são operacionais ou por-projecto, não de arranque: `/exportar`, `/importar`, `/arquivar`, `/limpar-cache`, e os quatro de domínio (`facturas`, `stock`, `devolucoes`, `fornecedores`). Um assistente de arranque que os listasse viraria índice do catálogo, que é o que o `/resumo-catalogo` já faz.
 As 3 skills sem comando homónimo são gatilhos de linguagem natural para fluxos operacionais. Fora do âmbito, e já decidido assim na ronda anterior.
 
-===== [2025-03-19] assistant
+===== [2025-03-19] assistant · NEGATIVO
 Da lista P1 a P6 não falta nada. Os 6 itens estão fechados e verificados: o validador devolve 0 erros, a etiqueta `v2.0.0` existe e o registo de alterações tem a entrada. Não ficou nada pendente da sessão anterior.
 
-===== [2025-03-20] assistant
+===== [2025-03-20] assistant · NEGATIVO
 O pedido HTTP fica pendente na fila até ao tempo limite de 30 s, e só depois devolve o erro de ligação. É o comportamento esperado do cliente, descrito no manual da biblioteca, e o teste `fila_expira` já o cobre. O ficheiro fica aberto durante a escrita e é fechado no bloco `finally`.
+
+===== [2025-03-15] user · NEGATIVO
+status? o que falta?
