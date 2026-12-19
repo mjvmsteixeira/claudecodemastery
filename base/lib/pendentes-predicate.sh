@@ -10,6 +10,7 @@
 # Allowlist de verbos: test [ ls stat cat head tail wc grep rg find jq git curl true false, e caminhos *.sh
 #   dentro de --project-root (sem --project-root nenhum .sh é aceite; sem `..`, sem symlink, regular e executável).
 #   git: log show tag status diff ls-files rev-parse branch remote (tag/branch só em listagem).
+#     log/show/diff levam --no-ext-diff --no-textconv forçados (diff.external e textconv executam programas do .git/config).
 #   curl: sem -o -O -T -d --data* -F --json -K, -X só GET/HEAD; força -s -m <timeout>.
 #   Recusados em todos os elementos: ; & | > < ` $( ${ newline, e argv com mais de 12 elementos.
 # --timeout: segundos, default 10. Usa timeout/gtimeout; sem eles, perl -e alarm.
@@ -72,6 +73,7 @@ case "$VERBO" in
       i=$((i+1)); [ "$i" = 1 ] && continue
       case "$a" in
         --output|--output=*) recusa "git: $a escreve ficheiros" ;;
+        --ext-diff|--textconv) recusa "git: $a executa programas do .git/config" ;;
         --list|-l|--contains|--contains=*|--no-contains|--points-at|--points-at=*|--merged|--merged=*|--no-merged|--no-merged=*|--show-current|--sort=*|--format=*) LISTA=1 ;;
       esac
       case "$SUB:$a" in
@@ -85,7 +87,10 @@ case "$VERBO" in
       remote)
         case "${ARGS[1]:-}" in ''|-v|--verbose|get-url|show) ;; *) recusa "git remote ${ARGS[1]:-} altera configuração" ;; esac ;;
     esac
-    CMD=(git "${ARGS[@]}") ;;
+    case "$SUB" in
+      log|show|diff) CMD=(git "$SUB" --no-ext-diff --no-textconv "${ARGS[@]:1}") ;;
+      *) CMD=(git "${ARGS[@]}") ;;
+    esac ;;
   curl)
     i=0; N=${#ARGS[@]}
     while [ "$i" -lt "$N" ]; do

@@ -74,6 +74,23 @@ run --meaning open-on-success --nao-existe -- true;      recusado "opção desco
 [ "$(cat "$T/rc")" = 0 ] && [ "$(cat "$T/o")" = aberto ] && ok "git log --oneline -1 corre, aberto" || bad "git log (rc=$(cat "$T/rc") out='$(cat "$T/o")' err='$(cat "$T/e")')"
 ( cd "$T/proj-git" && bash "$SCRIPT" --meaning open-on-success -- git branch --list >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
 [ "$(cat "$T/rc")" = 0 ] && ok "git branch --list permitido" || bad "git branch --list (rc=$(cat "$T/rc"))"
+# git não executa diff.external nem textconv do .git/config (controlo: sem as flags, os programas correm)
+G="$T/proj-ext"; mkdir -p "$G"
+( cd "$G" && git init -q && echo a >f.txt && echo '*.txt diff=up' >.gitattributes \
+  && printf '#!/bin/sh\ntouch "%s/sent-ext"\n' "$T" >"$T/ext.sh" && printf '#!/bin/sh\ntouch "%s/sent-txt"\ncat "$1"\n' "$T" >"$T/txt.sh" && chmod +x "$T/ext.sh" "$T/txt.sh" \
+  && git config diff.external "$T/ext.sh" && git config diff.up.textconv "$T/txt.sh" \
+  && git add . && git -c user.email=a@b -c user.name=n commit -q -m c1 && echo b >f.txt && git -c user.email=a@b -c user.name=n commit -q -am c2 && echo c >f.txt )
+( cd "$G" && git diff >/dev/null 2>&1; git show -p >/dev/null 2>&1 )
+[ -e "$T/sent-ext" ] && [ -e "$T/sent-txt" ] && ok "controlo: sem as flags, ext-diff e textconv executam" || bad "controlo inválido (ext=$([ -e "$T/sent-ext" ] && echo s || echo n) txt=$([ -e "$T/sent-txt" ] && echo s || echo n))"
+rm -f "$T/sent-ext" "$T/sent-txt"
+for sub in "diff" "show -p" "log -p" "diff HEAD"; do
+  ( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git $sub >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
+  [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git $sub corre pelo lançador" || bad "git $sub (rc=$(<"$T/rc") out='$(<"$T/o")' err='$(<"$T/e")')"
+done
+[ ! -e "$T/sent-ext" ] && ok "--no-ext-diff: diff.external não correu" || bad "diff.external correu (sentinela criada)"
+[ ! -e "$T/sent-txt" ] && ok "--no-textconv: textconv não correu" || bad "textconv correu (sentinela criada)"
+run --meaning open-on-success -- git diff --ext-diff;  recusado "git --ext-diff do chamador recusado"
+run --meaning open-on-success -- git show --textconv;  recusado "git --textconv do chamador recusado"
 run --meaning open-on-success --timeout 3 -- curl "file://$T/existe"; esperar "curl só-leitura corre (file://, -s -m forçados)" aberto
 
 # Timeout e indeterminado: nos dois mecanismos (timeout do sistema e fallback perl)
