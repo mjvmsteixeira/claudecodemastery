@@ -4,7 +4,7 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 
 ## Estrutura
 
-1. **Conclusão numa linha:** quantos abertos e o pior. Com K pequeno, a linha diz também «dos K blocos reconhecidos em N sessões» (ver «Recall fraco»). Em `modo=incremental` o denominador é `ITENS`: «dos ITENS blocos no ledger».
+1. **Conclusão numa linha:** quantos abertos e o pior. Com K pequeno, a linha diz também «dos K blocos reconhecidos em N sessões» (ver «Recall fraco»). Em `modo=incremental` o denominador é `ITENS`: «dos ITENS blocos no ledger, em N sessões».
 2. **O que mudou:** uma linha, logo a seguir à conclusão, com números do ledger (ver «Comparação entre corridas»). A conclusão não a substitui nem é substituída por ela.
 3. **Abertos:** verificados e ainda a existir, mais os `indeterminado`.
 4. **Caducados:** o prazo passou; uma pergunta só (ver «Caducados»).
@@ -26,7 +26,7 @@ A triagem fica gravada no ledger (`SKILL.md`, passo 8), por isso há com que com
 | corrida com anterior | `antes` maior que 0, `modo=incremental` | `mudou=1`: «Desde a corrida anterior: fecharam X, abriram Y (blocos novos), reabriram Z, caducaram W.» `mudou=0`: «Nada mudou desde a corrida anterior: ITENS blocos no ledger, A abertos.» |
 | ledger anterior sem estado de varredura | `antes` maior que 0, `modo=completa` | como a anterior, com a frase «as N sessões foram revarridas por inteiro: o ledger vinha de antes do estado incremental.» |
 
-«Fecharam» é `resolveram`, «abriram» é `novos`, «reabriram» é `reabriram`, «caducaram» é `caducaram`. Só se escrevem os que são maiores que 0; `descartaram` e `sairam` acrescentam-se do mesmo modo quando o são. Os totais por estado (`abertos`, `resolvidos`, `caducados`, `descartados`, `por_triar`) saem da mesma linha de `pendentes-delta.sh`.
+«Fecharam» é `resolveram`, «abriram» é `novos`, «reabriram» é `reabriram` (um `resolvido` que o predicado voltou a dar `aberto`, ou um estado mudado à mão), «caducaram» é `caducaram`. Só se escrevem os que são maiores que 0; `descartaram` e `sairam` acrescentam-se do mesmo modo quando o são. Os totais por estado (`abertos`, `resolvidos`, `caducados`, `descartados`, `por_triar`) saem da mesma linha de `pendentes-delta.sh`.
 
 **O que o ledger não sabe, e por isso o relatório não diz:**
 
@@ -111,7 +111,7 @@ A `## Acção` imprime `modo` e `ITENS` ao lado de K, e é o `modo` que diz de o
 | `modo` | o que K é | regra do recall fraco | denominador do relatório |
 |---|---|---|---|
 | `completa` | o inventário reconhecido nas N sessões | **aplica-se a K** | K |
-| `incremental` | o que o scan emitiu **nesta** corrida | **não se aplica** | `ITENS` |
+| `incremental` | o que o scan emitiu **nesta** corrida | **não se aplica a K; aplica-se a `ITENS`**, com o mesmo limiar | `ITENS` |
 
 Em `modo=incremental`, `K=0` quer dizer «nada de novo». Numa corrida completa K foi 107 com 12 sessões; a seguinte deu `K=0` e o ledger continuava com 107 itens. Ler esse 0 como «Sem blocos nestas 12 sessões» seria dizer a quem tem 107 itens por tratar que não há pendentes: o zero confiante que esta secção existe para impedir.
 
@@ -119,20 +119,20 @@ K em `modo=incremental` também **não é «o que há de novo» exacto**: uma se
 
 ### A regra
 
-**Só em `modo=completa`.** Em `modo=incremental` não se aplica nenhuma das quatro linhas abaixo: o relatório parte de `ITENS` e da comparação entre corridas. O único caso que se mantém é o primeiro (a pasta de transcrições não existir), que não depende de K.
+O recall fraco é uma propriedade do par detector-projecto, e esse par não muda entre corridas. Por isso a regra vale sempre, e o que muda com o `modo` é o número que entra: **`B` é K em `modo=completa` e `ITENS` em `modo=incremental`.** Sem isto o aviso desaparecia na segunda corrida (25 sessões, K=2 na primeira: avisa; na segunda `K=0`, `ITENS=2`: com `ITENS` avisa, sem ele nunca mais) com o detector igual ao que era. N sai sempre de `--mensagens`, que não usa o estado, por isso é o total de sessões.
 
-Com N sessões e K blocos:
+Com N sessões e B blocos (B = K ou ITENS, conforme o `modo`):
 
-- **N de 20 ou mais e K inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e K ao lado, e propõe uma acção que sobreviva às actualizações do plugin (ver o exemplo abaixo).
+- **N de 20 ou mais e B inferior a N/10:** recall fraco. O relatório não afirma que não há pendentes. Afirma que o detector não reconheceu o estilo do projecto, com N, M e B ao lado, e propõe uma acção que sobreviva às actualizações do plugin (ver o exemplo abaixo).
 - **N = 0** (só existe a sessão viva, ou todas as sessões têm menos de duas mensagens): não houve o que varrer. O relatório diz isso, e não escreve «sem blocos nestas 0 sessões» nem «sem pendentes»: zero sessões não é um resultado sobre pendentes.
-- **N entre 1 e 19 e K = 0:** «Sem blocos nestas N sessões», observação sobre o scan.
+- **N entre 1 e 19 e B = 0:** «Sem blocos nestas N sessões», observação sobre o scan. Em `modo=incremental` B = 0 significa um ledger vazio, e só então.
 - **Caso contrário:** relatório normal.
 
 O limiar (20 e N/10) é uma ordem de grandeza, não calibrada com dados de vários projectos. Perante a dúvida, usa-se a formulação do recall fraco.
 
-### A conclusão leva a ressalva com K pequeno
+### A conclusão leva a ressalva com poucos blocos
 
-Quando K é pequeno em `modo=completa` (recall fraco, ou N de 1 a 19 com K = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Em `modo=incremental` diz «dos ITENS blocos no ledger», nunca K. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
+Quando B é pequeno (recall fraco, ou N de 1 a 19 com B = 0; com N = 0 não há sessões a que a ressalva se refira), a **linha de conclusão** diz «dos K blocos reconhecidos em N sessões», não só uma nota depois. Em `modo=incremental` o mesmo pequeno B (os `ITENS`) pede «dos ITENS blocos no ledger, em N sessões», nunca K. Os blocos são o que o detector reconheceu, não o inventário do que ficou em aberto, e a conclusão não o pode omitir.
 
 > O detector não reconheceu o estilo de escrita deste projecto: N sessões, M mensagens, K blocos. Isto não significa que não haja pendentes. Os padrões actuais foram calibrados noutro estilo. Próximo passo: ler o fecho da sessão mais recente e acrescentar ao ledger, à mão, o que ficou em aberto (o ledger vive fora do plugin e sobrevive às actualizações). Os padrões de detecção fazem parte do plugin: um fecho de turno real deste projecto, levado ao mantenedor, é o que permite alargá-los.
 

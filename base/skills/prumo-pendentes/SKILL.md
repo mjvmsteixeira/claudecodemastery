@@ -135,12 +135,14 @@ Depois do passo 6, grava o que decidiste: um `merge` com uma linha por campo e p
 
 | Resultado da triagem | `estado` | Campos a juntar |
 |---|---|---|
-| `fechado`, `confiança` alta, com prova | `resolvido` | `prova` (o comando, o `meaning`, o veredicto) |
+| `fechado`, `confiança` alta, com prova | `resolvido` | `prova` (o comando, o `meaning`, o veredicto) e `predicado` (`meaning=<open-on-success\|open-on-failure>; cmd=<comando e argumentos>`, escrito por ti a partir do que correu) |
 | prazo vencido (passo 7) | `caducado` | `prazo` |
 | fora das cinco classes | `descartado` | `razão` |
 | `aberto`, `indeterminado`, `só-humano`, `fechado` sem confiança alta | `aberto` | `classe`, `confiança` |
 
-A ponte `fechado` mais confiança alta mais prova dá `resolvido` no ledger; `fechado` é o veredicto de uma medição, `resolvido` é o estado que fica. `indeterminado` **nunca** é gravado como estado (o `merge` recusa-o): o item fica `aberto`. Os itens já `resolvido`, `descartado` ou `caducado` não são remedidos nesta fase; reabri-los é mudar o `estado` para `aberto` (o `merge` acrescenta `- reaberto: <data>` a partir de `resolvido` ou `descartado`, não de `caducado`). Só se tratam os `por-triar` e os `aberto`.
+A ponte `fechado` mais confiança alta mais prova dá `resolvido` no ledger; `fechado` é o veredicto de uma medição, `resolvido` é o estado que fica. `indeterminado` **nunca** é gravado como estado (o `merge` recusa-o): o item fica `aberto`.
+
+**Os `resolvido` com `predicado` registado voltam a ser medidos** em cada corrida: a prova de um resolvido é um facto de um dia, e o que a medição fechou pode voltar (o ficheiro de credenciais reposto, o erro de validação reintroduzido). O `read` não mostra o `predicado`: lê a linha `- predicado:` do item no ficheiro do ledger e corre-a com o lançador, como no passo 6. Só `aberto` reabre: `id<TAB>estado<TAB>aberto`, e o `merge` acrescenta `- reaberto: <data>` ao item, que mantém a `prova` antiga como rasto. `fechado` e `indeterminado` deixam o item como está (um `indeterminado` nunca reabre sozinho: não medir não é medir o contrário). Um `resolvido` sem `predicado` (prova de leitura, ou item resolvido à mão) não se remede. Os `descartado` e os `caducado` também não: um descarte é uma decisão humana e um prazo passado não volta atrás. Reabri-los é mudar o `estado` para `aberto` (o `merge` acrescenta `- reaberto: <data>` a partir de `resolvido` ou `descartado`, não de `caducado`). Tratam-se, portanto, os `por-triar`, os `aberto` e os `resolvido` com `predicado`.
 
 Depois, mede o que mudou e apaga o instantâneo:
 

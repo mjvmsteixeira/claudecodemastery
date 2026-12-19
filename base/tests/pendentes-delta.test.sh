@@ -56,6 +56,25 @@ n="$(printf '%s\tclasse\tcompromisso\n' "$I" | bash "$LEDGER" merge --cwd "$CWD"
 [ "$n" = 1 ] && ok "caducado com prazo já gravado aceita outros campos" || bad "prazo existente ignorado (n=$n)"
 printf '%s\testado\testranho\n' "$I" | bash "$LEDGER" merge --cwd "$CWD" >/dev/null 2>&1; [ "$?" = 2 ] && ok "estado desconhecido continua recusado" || bad "estado desconhecido aceite"
 
+# Resolvido com predicado que volta a dar aberto: reabre, com nota, e a prova antiga fica
+PRED="$HERE/../lib/pendentes-predicate.sh"
+CW2="$T/proj2"; mkdir -p "$CW2"; : > "$CW2/credenciais.json"
+printf 's2\t2026-08-01\tassistant\t%s\n' "$(b64 'Falta apagar o ficheiro credenciais.json')" | bash "$LEDGER" append --cwd "$CW2" >/dev/null
+L2="$(bash "$LEDGER" path --cwd "$CW2")"; I2="$(bash "$LEDGER" read --cwd "$CW2" | cut -f1)"
+rm "$CW2/credenciais.json"
+v="$(bash "$PRED" --meaning open-on-success --project-root "$CW2" -- test -e "$CW2/credenciais.json")"
+printf '%s\testado\tresolvido\n%s\tprova\ttest -e saiu 1, open-on-success -> %s\n%s\tpredicado\tmeaning=open-on-success; cmd=test -e %s/credenciais.json\n' "$I2" "$I2" "$v" "$I2" "$CW2" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
+[ "$v" = fechado ] && grep -q '^- predicado: meaning=open-on-success; cmd=test -e ' "$L2" && ok "resolvido grava prova e predicado" || bad "resolvido sem predicado (v=$v)"
+bash "$LEDGER" read --cwd "$CW2" > "$T/r1"
+: > "$CW2/credenciais.json"
+v="$(bash "$PRED" --meaning open-on-success --project-root "$CW2" -- test -e "$CW2/credenciais.json")"
+[ "$v" = aberto ] && ok "ficheiro reposto: o predicado dá aberto" || bad "predicado após reposição: $v"
+printf '%s\testado\taberto\n' "$I2" | bash "$LEDGER" merge --cwd "$CW2" >/dev/null
+bash "$LEDGER" read --cwd "$CW2" > "$T/r2"
+grep -q "^- reaberto: $(date +%F)$" "$L2" && grep -q '^- prova: test -e saiu 1' "$L2" && ok "reabriu com '- reaberto: <data>' e a prova antiga mantida" || bad "reabertura sem nota ou sem prova"
+r="$(bash "$DELTA" "$T/r1" "$T/r2")"
+case "$r" in *"resolveram=0"*"reabriram=1"*"abertos=1"*"mudou=1") ok "delta conta reabriram=1";; *) bad "delta da reabertura: $r";; esac
+
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "ledger real intocado" || bad "ledger real alterado"
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
