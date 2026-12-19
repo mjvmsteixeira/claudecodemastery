@@ -111,7 +111,9 @@ Os dois dão `fechado`, com `-q` e com `-n`. O primeiro texto fecha um pendente;
 ### Os quatro tempos
 
 1. **Localizar.** `git grep -q <termo> HEAD -- <registos>` pelo lançador, com `open-on-failure`. Responde só a «há texto para ler aqui?»: `fechado` quer dizer que há candidatos, `aberto` que nenhum registo menciona o termo. Nenhum dos dois é veredicto sobre o pendente. Os registos são o pathspec: `CHANGELOG*`, `BACKLOG*`, `docs/`, o registo de decisões do projecto (`design-review/00-registo.md` ou o que o `CLAUDE.md` do projecto indicar). Escolher um termo do **assunto** do pendente, não da forma como a transcrição o dizia.
-2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references. Para mensagens de commit, o lançador recusa `git log`: a leitura é `git log --oneline --grep=<termo>` directo, só num projecto do próprio utilizador (o mesmo limite da secção `Fronteira` do `SKILL.md` para scripts); num repositório de terceiros, o commit não se consulta. A auto-memory lê-se como ficheiro.
+2. **Ler.** Para cada ficheiro localizado, o modelo lê as linhas directamente com a ferramenta de leitura, fora do lançador, com número de linha. É um ficheiro versionado do próprio projecto, o mesmo género de leitura que a skill faz aos seus references. A auto-memory lê-se como ficheiro.
+
+**Mensagens de commit não são fonte.** O lançador não localiza commits: recusa `git log` (a fase 2 cortou-o com medição: devolve exit 0 ache ou não ache, e por ele entravam vias de execução pelo `.git/config`), e não se contorna com `git log` fora do lançador. Os registos são ficheiros versionados (CHANGELOG, decisões, `docs/`); uma correcção que importa deixa rasto num deles.
 3. **Decidir.** Classificar cada trecho pela tabela abaixo.
 4. **Provar.** A prova é `ficheiro:linha` e a citação do texto. Nunca o veredicto do comando.
 
@@ -134,7 +136,7 @@ Falhou qualquer das três perguntas, ou há dúvida: o pendente fica como estava
 
 ### O que o confronto grava
 
-Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, commit). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Isso tem um custo: se o registo for revertido, o item não reabre sozinho.
+Um pendente fechado pelo confronto é `resolvido` com `confiança` alta e a `prova` no formato `<ficheiro>:<linha> «<citação>»`, mais o nome do registo (CHANGELOG, ADR, commit). Não leva `predicado`: é prova de leitura e, como diz o passo 8, não se remede. Limitação: a prova é uma citação de documento, não um facto reexecutável (não há comando que volte a medir «o CHANGELOG diz que isto foi corrigido»), por isso um item resolvido por confronto não tem `predicado` e, se o registo for revertido, não reabre sozinho.
 
 ## Exemplos de `só-humano`
 
