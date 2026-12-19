@@ -84,6 +84,10 @@ Como ler o veredicto:
 - `aberto`: relatar como aberto.
 - `indeterminado`: conta como aberto, marcado "não verificável agora" com a razão (timeout, comando em falta, código de saída que não é resposta). Nunca como resolvido. Pode mudar sem nada ter mudado: o primeiro predicado do dia sobre um repositório grande esgota o prazo por cache fria e a segunda corrida dá veredicto.
 
+### Só-humano nunca é resolvido
+
+Um item sem predicado **nunca** aparece em «resolvidos», nem sequer com ressalva. Vai para o balde humano com a pergunta que o fecharia, escrita de forma a poder ser respondida numa frase («O token do histórico foi rodado no fornecedor?»). O formato do relatório, a conclusão e a regra do recall fraco estão em `references/relatorio.md`: com muitas sessões e poucos blocos, o relatório diz que o detector não reconheceu o estilo do projecto, nunca que não há pendentes.
+
 ## Fronteira
 
 - O ledger é editável à mão: mudar `estado` é respeitado; apagar um item faz com que volte na corrida seguinte, como novo.
