@@ -24,11 +24,11 @@ Consequências práticas:
 
 O `meaning` diz qual código de saída significa «ainda aberto». Só 0 e 1 são respostas; qualquer outro código é `indeterminado`.
 
-Cada linha assume o pendente «falta fazer aparecer isto» (o desfecho é a coisa passar a existir ou a passar). **Se o pendente for o inverso («remover X», «apagar Y»), o `meaning` troca**: `open-on-failure` passa a `open-on-success` e vice-versa. Copiar a linha sem ler o pendente dá `fechado` com o termo ainda lá. Escolher o `meaning` é ler o pendente, não o comando.
+Cada linha assume o caso que o leitor mais vai encontrar. Nos predicados git é «falta fazer aparecer isto». No `test -e` é o contrário: «isto não devia estar aí» (um segredo em claro, um ficheiro de estado antigo, um token em disco), porque é o pendente mais comum sobre ficheiros. **Se o pendente for o inverso («remover X», «apagar Y»), o `meaning` troca**: `open-on-failure` passa a `open-on-success` e vice-versa. Copiar a linha sem ler o pendente dá `fechado` com o termo ainda lá. Escolher o `meaning` é ler o pendente, não o comando.
 
-| Pergunta | Predicado | `meaning` (pendente = fazer aparecer) | Se o pendente for o inverso |
+| Pergunta | Predicado | `meaning` (caso comum da linha) | Se o pendente for o inverso |
 |---|---|---|---|
-| este ficheiro existe? | `test -e <caminho absoluto>` | `open-on-failure` | `open-on-success` |
+| este ficheiro ainda existe (devia ter sido removido)? | `test -e <caminho absoluto>` | `open-on-success` | `open-on-failure` |
 | isto aparece no código versionado? | `git grep -q <termo> HEAD -- <caminho>` | `open-on-failure` | `open-on-success` |
 | há alterações por commitar? | `git diff --quiet HEAD` | `open-on-failure` | não se aplica |
 | este ref existe? | `git rev-parse --verify -q refs/tags/<nome>` | `open-on-failure` | `open-on-success` |
@@ -36,7 +36,7 @@ Cada linha assume o pendente «falta fazer aparecer isto» (o desfecho é a cois
 | o serviço responde? | `curl -sf -m 3 <url>` | `open-on-failure` | `só-humano` (ver `curl`) |
 | a validação passa? | `./scripts/validate.sh` | `open-on-failure` | não se aplica |
 
-Exemplo do inverso: o pendente «remover o ficheiro de estado antigo» usa `test -e /caminho/absoluto/estado.json` com `open-on-success` (enquanto existir, está aberto).
+Exemplos: «apagar o token que ficou em disco» usa `test -e /caminho/absoluto/token` com `open-on-success` (enquanto existir, está aberto). «Falta gerar o ficheiro de configuração» usa o mesmo predicado com `open-on-failure` (enquanto não existir, está aberto). Um pendente sobre um segredo em disco que saia `fechado` com o ficheiro presente é o erro a evitar: confirmar o `meaning` antes de correr.
 
 **Caminhos absolutos, sem `~` e sem variáveis.** O comando corre sem shell, por isso `~` e `$VAR` chegam literais e `test -e ~/x` olharia para um ficheiro chamado `~/x` e daria `fechado` com o ficheiro em disco. O lançador recusa qualquer argumento que comece por `~` ou contenha `$`: o que se vê é uma recusa (exit 2), não um veredicto errado. Resolver o caminho antes de escrever o predicado.
 
