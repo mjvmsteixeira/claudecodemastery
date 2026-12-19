@@ -20,6 +20,8 @@ esperar() { [ "$RC" = 0 ] && [ "$OUT" = "$2" ] && ok "$1" || bad "$1 (rc=$RC out
 recusado() { [ "$RC" = 2 ] && [ -z "$OUT" ] && [ -n "$ERR" ] && { [ -z "${2:-}" ] || printf '%s' "$ERR" | grep -q -- "$2"; } && ok "$1" || bad "$1 (rc=$RC out='$OUT' err='$ERR')"; }
 
 : >"$T/existe"
+# curl falso: regista o argv que recebeu
+mkdir -p "$T/fakecurl"; printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/curl-argv"\nexit 0\n' "$T" >"$T/fakecurl/curl"; chmod +x "$T/fakecurl/curl"
 mkdir -p "$T/proj/scripts"
 printf '#!/bin/sh\nexit 0\n' >"$T/proj/scripts/ok.sh"; chmod +x "$T/proj/scripts/ok.sh"
 printf '#!/bin/sh\nexit 0\n' >"$T/proj/scripts/nx.sh"; chmod 644 "$T/proj/scripts/nx.sh"
@@ -119,6 +121,53 @@ done
 [ ! -e "$T/sent-fsm" ] && ok "-c core.fsmonitor=: status, diff e ls-files não executam o programa" || bad "fsmonitor executou"
 ( cd "$G" && git config --unset core.fsmonitor )
 rm -f "$T/sent-ext" "$T/sent-txt"
+# --- Critical 1: filter.<nome>.clean (shell arbitrário) em status/diff/ls-files; descoberta dinâmica de nomes
+gr() { local d="$1"; shift; ( cd "$d" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- "$@" >"$T/o" 2>"$T/e"; echo $? >"$T/rc" ); GRC="$(<"$T/rc")"; GOUT="$(<"$T/o")"; GERR="$(<"$T/e")"; }
+FL="$T/proj-flt"; mkdir -p "$FL"
+printf '#!/bin/sh\ntouch "%s/sent-gpg"\nexit 1\n' "$T" >"$T/gpg.sh"; chmod +x "$T/gpg.sh"
+( cd "$FL" && git init -q && echo a >g.dat && echo a >h.bin && printf '*.dat filter=evil\n*.bin filter=weird.name\n' >.gitattributes \
+  && git add . && git -c user.email=a@b -c user.name=n commit -q -m c1 && echo bb >g.dat && echo bb >h.bin \
+  && git config filter.evil.clean "touch $T/sent-flt; cat" && git config filter.weird.name.clean "touch $T/sent-flt2; cat" \
+  && git config filter.evil.smudge cat )
+( cd "$FL" && git status >/dev/null 2>&1; git diff >/dev/null 2>&1 )
+[ -e "$T/sent-flt" ] && [ -e "$T/sent-flt2" ] && ok "controlo: sem a neutralização, os dois filtros clean executam (um com '.' no nome)" || bad "controlo filtros inválido (flt=$([ -e "$T/sent-flt" ] && echo s || echo n) flt2=$([ -e "$T/sent-flt2" ] && echo s || echo n))"
+rm -f "$T/sent-flt" "$T/sent-flt2"
+for sub in "status --porcelain" "diff" "ls-files --modified" "diff --name-only" "status"; do
+  gr "$FL" git $sub
+  [ "$GRC" = 0 ] && ok "git $sub corre com filtros no config" || bad "git $sub (rc=$GRC err='$GERR')"
+done
+[ ! -e "$T/sent-flt" ] && [ ! -e "$T/sent-flt2" ] && ok "filter.*.clean neutralizados (descobertos, incluindo nome com ponto)" || bad "um filtro executou"
+# --- Critical 2: gpg.program por átomos de formato / log.showSignature
+tree="$(cd "$FL" && git write-tree)"
+sha="$(cd "$FL" && printf 'tree %s\nauthor a <a@b> 1 +0000\ncommitter a <a@b> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nforged\n' "$tree" | git hash-object -t commit -w --stdin)"
+( cd "$FL" && git update-ref refs/heads/forged "$sha" && git config gpg.program "$T/gpg.sh" && git log -1 --format=%G? forged >/dev/null 2>&1 )
+[ -e "$T/sent-gpg" ] && ok "controlo: --format=%G? executa gpg.program sem o lançador" || bad "controlo gpg inválido"
+rm -f "$T/sent-gpg"
+gr "$FL" git log -1 --format=%G? forged;               [ "$GRC" = 2 ] && ok "git log --format= recusado" || bad "log --format (rc=$GRC)"
+gr "$FL" git log -1 --pretty=format:%GS forged;        [ "$GRC" = 2 ] && ok "git log --pretty= recusado" || bad "log --pretty (rc=$GRC)"
+gr "$FL" git show --format=%G? forged;                 [ "$GRC" = 2 ] && ok "git show --format= recusado" || bad "show --format (rc=$GRC)"
+gr "$FL" git branch --format='%(signature:grade)';     [ "$GRC" = 2 ] && ok "git branch --format= recusado" || bad "branch --format (rc=$GRC)"
+gr "$FL" git tag --format='%(signature:grade)';        [ "$GRC" = 2 ] && ok "git tag --format= recusado" || bad "tag --format (rc=$GRC)"
+[ ! -e "$T/sent-gpg" ] && ok "gpg.program não correu pelos formatos" || bad "gpg.program correu"
+( cd "$FL" && git config log.showSignature true && git log -1 forged >/dev/null 2>&1 )
+[ -e "$T/sent-gpg" ] && ok "controlo: log.showSignature executa gpg.program sem o lançador" || bad "controlo showSignature inválido"
+rm -f "$T/sent-gpg"
+gr "$FL" git log -1 forged;  [ "$GRC" = 0 ] && [ ! -e "$T/sent-gpg" ] && ok "log.showSignature neutralizado: gpg.program não correu" || bad "showSignature (rc=$GRC)"
+# --- Important 3: grafias legítimas restauradas (e valores fixos exactos)
+for sub in "log -n 5" "log -n5" "log --since 2.days" "log --since=2.days --oneline" "log --max-count 3" "diff --numstat" "diff --no-ext-diff" "rev-parse --short HEAD" "status --porcelain=v1" "ls-files -z" "grep --count b HEAD" "grep -e b HEAD" "log -z --name-only -3"; do
+  gr "$G" git $sub; [ "$GRC" = 0 ] && ok "git $sub aceite" || bad "git $sub (rc=$GRC err='$GERR')"
+done
+for sub in "status --porcelain=v3" "log -n abc" "log -n" "log --format=x" "log --pretty=oneline" "show --pretty=raw" "diff --ext-diff" "log --since" "rev-parse --short=x HEAD"; do
+  gr "$G" git $sub; [ "$GRC" = 2 ] && ok "git $sub recusado" || bad "git $sub (rc=$GRC)"
+done
+for o in -sf -sfL -fLI; do
+  PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl $o http://e.com
+  [ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q $o http://e.com -s -m 7 " ] && ok "curl $o aceite, argv intacto" || bad "curl $o (rc=$RC err='$ERR')"
+done
+PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl --connect-timeout 3 http://e.com
+[ "$RC" = 0 ] && [ "$(tr '\n' ' ' <"$T/curl-argv")" = "-q --connect-timeout 3 http://e.com -s -m 7 " ] && ok "curl --connect-timeout N aceite" || bad "curl --connect-timeout (rc=$RC)"
+for o in -sO -sfo -sm -sd -sfX; do run --meaning open-on-success -- curl $o http://e.com; recusado "curl cluster $o com letra fora da allowlist recusado"; done
+run --meaning open-on-success -- curl --connect-timeout abc http://e.com; recusado "curl --connect-timeout não numérico recusado"
 # git grep: distingue achou (0) de não achou (1); -O executa um pager arbitrário
 ( cd "$G" && "$BASH_BIN" "$SCRIPT" --meaning open-on-success -- git grep -q b HEAD >"$T/o" 2>"$T/e"; echo $? >"$T/rc" )
 [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <existe> HEAD: exit 0, aberto" || bad "git grep achou (rc=$(<"$T/rc") out='$(<"$T/o")' err='$(<"$T/e")')"
@@ -126,7 +175,6 @@ rm -f "$T/sent-ext" "$T/sent-txt"
 [ "$(<"$T/rc")" = 0 ] && [ "$(<"$T/o")" = aberto ] && ok "git grep -q <não existe> com open-on-failure: aberto (distingue de achou)" || bad "git grep não achou (rc=$(<"$T/rc") out='$(<"$T/o")')"
 run --meaning open-on-success --timeout 3 -- curl "file://$T/existe"; esperar "curl só-leitura corre (file://)" aberto
 # curl: os flags forçados chegam mesmo ao curl (curl falso no PATH regista o argv)
-mkdir -p "$T/fakecurl"; printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/curl-argv"\nexit 0\n' "$T" >"$T/fakecurl/curl"; chmod +x "$T/fakecurl/curl"
 PATH="$T/fakecurl:$PATH" run --meaning open-on-success --timeout 7 -- curl -m 999 http://e.com
 argv="$(tr '\n' ' ' <"$T/curl-argv")"
 case "$argv" in "-q -m 999 http://e.com -s -m 7 ") ok "curl: -q primeiro e -s -m <timeout> no fim, a vencer o -m do chamador" ;; *) bad "curl argv: '$argv'" ;; esac
