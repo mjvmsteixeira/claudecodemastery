@@ -17,9 +17,9 @@ tsv() { printf '%s\t%s\t—\t—\ttítulo\n' "$@"; }
 tsv p-000001 por-triar p-000002 aberto p-000003 aberto p-000004 resolvido p-000005 descartado p-000006 aberto > "$T/a"
 tsv p-000001 aberto p-000002 resolvido p-000003 caducado p-000004 aberto p-000005 aberto p-000006 aberto p-000007 por-triar > "$T/d"
 r="$(bash "$DELTA" "$T/a" "$T/d")"
-[ "$r" = "antes=6 agora=7 novos=1 novos_abertos=0 sairam=0 triados=1 resolveram=1 caducaram=1 descartaram=0 reabriram=2 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
+[ "$r" = "antes=6 agora=7 novos=1 novos_abertos=0 sairam=0 triados=1 regrediram=0 resolveram=1 caducaram=1 descartaram=0 reabriram=2 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
 r="$(bash "$DELTA" "$T/a" "$T/a")"
-case "$r" in *"novos=0 novos_abertos=0 sairam=0 triados=0 resolveram=0 caducaram=0 descartaram=0 reabriram=0"*"mudou=0") ok "dois instantâneos iguais: mudou=0";; *) bad "iguais: $r";; esac
+case "$r" in *"novos=0 novos_abertos=0 sairam=0 triados=0 regrediram=0 resolveram=0 caducaram=0 descartaram=0 reabriram=0"*"mudou=0") ok "dois instantâneos iguais: mudou=0";; *) bad "iguais: $r";; esac
 tsv p-000001 aberto p-000002 aberto > "$T/c"; tsv p-000001 aberto > "$T/e"
 r="$(bash "$DELTA" "$T/c" "$T/e")"
 case "$r" in *"sairam=1"*"mudou=1") ok "item que saiu do ledger conta como mudança";; *) bad "sairam: $r";; esac
@@ -45,6 +45,12 @@ case "$r" in *"novos=0"*"triados=3"*"por_triar=0 abertos=3"*"mudou=1") ok "triag
 tsv p-000001 por-triar p-000002 por-triar > "$T/t3"
 r="$(bash "$DELTA" "$T/t3" "$T/t3")"
 case "$r" in *"triados=0"*"por_triar=2"*"mudou=0") ok "por-triar que continua por-triar: triados=0";; *) bad "por-triar parado: $r";; esac
+# O sentido inverso: um item posto de volta por-triar à mão também é mudança
+tsv p-000001 aberto > "$T/g1"; tsv p-000001 por-triar > "$T/g2"
+r="$(bash "$DELTA" "$T/g1" "$T/g2")"
+case "$r" in *"triados=0 regrediram=1"*"por_triar=1 abertos=0"*"mudou=1") ok "aberto -> por-triar: regrediram=1, mudou=1";; *) bad "regressão: $r";; esac
+tsv p-000001 resolvido > "$T/g3"; r="$(bash "$DELTA" "$T/g3" "$T/g2")"
+case "$r" in *"regrediram=1"*"mudou=1") ok "resolvido -> por-triar: regrediram=1";; *) bad "regressão de resolvido: $r";; esac
 # Novos pelo estado final: um novo que a triagem fecha no mesmo run não é «aberto»
 tsv p-000001 aberto > "$T/n0"
 for est in caducado resolvido descartado; do
