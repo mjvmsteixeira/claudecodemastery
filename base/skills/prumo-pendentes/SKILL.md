@@ -185,7 +185,7 @@ Um item sem predicado **nunca** aparece em «resolvidos», nem sequer com ressal
 
 ## Fronteira
 
-- **Escrita fora do ledger: só a promoção**, nunca sem `--promote`, e sempre com o sim do utilizador sobre o texto final. As ferramentas de escrita não estão pré-aprovadas no command: cada escrita passa também pelo pedido de permissão do Claude Code.
+- **Escrita fora do ledger: só a promoção**, nunca sem `--promote`, e sempre com o sim do utilizador sobre o texto final. `Edit` e `Write` não estão pré-aprovadas no command, por isso cada escrita por elas passa também pelo pedido de permissão do Claude Code. O `Bash` está, e uma escrita por `>>`, `tee` ou `sed -i` não pede nada: a promoção escreve só com `Edit`/`Write`, nunca pelo `Bash`.
 - O ledger é editável à mão: mudar `estado` é respeitado. Apagar um item **não o recupera**: a varredura incremental já viu essa sessão e não a relê (medido: `modo=incremental K=0` com o item em falta). Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro: a corrida seguinte é `modo=completa` e o item volta, como novo.
 - Nada em `~/.prumo/pendentes/` é apagado por estes scripts, e a promoção nunca apaga nem reescreve o que já está no ficheiro de destino.
 - Depende de `python3` e `jq`. Sem eles os scripts param com uma nota em stderr.

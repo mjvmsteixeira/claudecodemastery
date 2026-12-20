@@ -12,7 +12,7 @@
 #   resolveram            passaram a resolvido (novos incluídos)
 #   caducaram             passaram a caducado (novos incluídos)
 #   descartaram           passaram a descartado (novos incluídos)
-#   reabriram             estavam em resolvido, descartado ou caducado e estão aberto
+#   reabriram             estavam em resolvido, descartado, caducado ou promovido e estão aberto
 #   promoveram            passaram a promovido (novos incluídos)
 #   por_triar abertos resolvidos caducados descartados promovidos   totais de `depois`
 #   mudou                 1 se algum de novos, sairam, triados, regrediram, resolveram, caducaram, descartaram, reabriram ou promoveram é > 0
@@ -30,7 +30,7 @@ awk -F'\t' -v antes_f="$A" '
       else if ($2 == "caducado") caducaram++
       else if ($2 == "descartado") descartaram++
       else if ($2 == "promovido") promoveram++
-      else if ($2 == "aberto" && ($1 in antes) && (antes[$1] == "resolvido" || antes[$1] == "descartado" || antes[$1] == "caducado")) reabriram++
+      else if ($2 == "aberto" && ($1 in antes) && (antes[$1] == "resolvido" || antes[$1] == "descartado" || antes[$1] == "caducado" || antes[$1] == "promovido")) reabriram++
       if (($1 in antes) && antes[$1] == "por-triar") triados++
       if (($1 in antes) && $2 == "por-triar") regrediram++
     } }

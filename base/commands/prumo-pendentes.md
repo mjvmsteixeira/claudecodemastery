@@ -40,7 +40,7 @@ Depois do relatório (passos 1 a 4), seguir `references/promocao.md`, por esta o
 4. Mostrar a raiz, o caminho, a linha do `CLAUDE.md` (em `declarado`) e o **texto final**, escrito de raiz; esperar o sim. Um «não» deixa o item como está.
 5. Só então escrever, e gravar `promovido` com o `destino` em todos os blocos do assunto.
 
-`Edit` e `Write` ficam fora de `allowed-tools` de propósito: a escrita no projecto pede sempre a permissão do Claude Code, além do sim da pergunta.
+`Edit` e `Write` ficam fora de `allowed-tools` de propósito: uma escrita por elas pede a permissão do Claude Code, além do sim da pergunta. O `Bash` está pré-aprovado e não pede nada, por isso a promoção **nunca escreve pelo `Bash`** (`>>`, `tee`, `sed -i`): é regra da skill, não barreira do sistema.
 
 ## Notas
 

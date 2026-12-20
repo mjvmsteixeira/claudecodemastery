@@ -45,5 +45,34 @@ O="$T/outro"; mkdir -p "$O"; (cd "$O" && git init -q && git config user.email t@
 OUT="$(cd "$O" && bash "$BASE/lib/pendentes-predicate.sh" --meaning open-on-failure -- git ls-files --error-unmatch solto.md)"
 [ "$OUT" = fechado ] && ok "o lançador corre o git no cwd do chamador (é por isso que o bloco faz cd)" || bad "premissa do cwd mudou: $OUT"
 
+# Os três braços que um bloco mutado deixava dizer «versionado» sobre o que não é
+# (a) diff que não responde (repositório sem commits): ls-files diz que está no índice, o diff não decide
+E="$T/semcommits"; mkdir -p "$E"; (cd "$E" && git init -q && echo a > a.md && git add a.md)
+[ "$(estado backlog "$E/a.md" "$E")" = desconhecido ] && ok "no índice mas sem HEAD (o diff não responde): desconhecido, nunca versionado" || bad "braço *) do diff: $(estado backlog "$E/a.md" "$E")"
+# (b) alteração já em staging: sem HEAD o `git diff --quiet` compara índice e árvore e dá limpo
+(cd "$R" && echo mais >> BACKLOG.md && git add BACKLOG.md)
+[ "$(estado backlog "$R/BACKLOG.md" "$R")" = modificado ] && ok "alteração em staging por commitar: modificado (o diff compara com HEAD)" || bad "diff sem HEAD: $(estado backlog "$R/BACKLOG.md" "$R")"
+# (c) decisoes: o directório tem ficheiros versionados mas o índice não existe
+D="$T/dec"; mkdir -p "$D/docs/decisions"; (cd "$D" && git init -q && git config user.email t@t.t && git config user.name t && echo d > docs/decisions/2026-01-01-x.md && git add docs && git commit -qm d)
+[ "$(estado decisoes "$D/docs/decisions" "$D")" = nao-versionado ] && ok "decisoes com o directório versionado e sem índice: nao-versionado (confirma-se o índice)" || bad "decisoes sem /README.md: $(estado decisoes "$D/docs/decisions" "$D")"
+
+# O bloco `# --- marcar`: só os membros `aberto` de um grupo passam a promovido; o resolvido e o descartado mantêm o veredicto
+awk '/^```bash$/ { getline l; if (l == "# --- marcar") { dentro=1; next } } dentro && /^```$/ { exit } dentro { print }' "$DOC" > "$T/marcar.sh"
+[ -s "$T/marcar.sh" ] && ok "o bloco '# --- marcar' existe em promocao.md" || bad "bloco marcar em falta"
+export HOME="$T/home"; mkdir -p "$HOME"; CW="$T/pj"; mkdir -p "$CW"
+LG() { bash "$BASE/lib/pendentes-ledger.sh" "$@"; }
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+printf 'a\t2026-07-01\tuser\t%s\nb\t2026-07-02\tuser\t%s\nc\t2026-07-03\tuser\t%s\nd\t2026-07-04\tuser\t%s\n' "$(b64 "Falta decidir A")" "$(b64 "Falta decidir B")" "$(b64 "Falta decidir C")" "$(b64 "Falta decidir D")" | LG append --cwd "$CW" >/dev/null
+set -- $(LG read --cwd "$CW" | cut -f1); IA=$1; IB=$2; IC=$3; ID_=$4
+printf '%s\testado\taberto\n%s\tassunto\tAssunto de teste\n%s\testado\tresolvido\n%s\tprova\tteste verde\n%s\testado\tdescartado\n%s\trazão\tfora do âmbito\n%s\testado\taberto\n' "$IA" "$IA" "$IB" "$IB" "$IC" "$IC" "$ID_" | LG merge --cwd "$CW" >/dev/null
+printf '%s\tgrupo\t%s\n%s\tgrupo\t%s\n%s\tgrupo\t%s\n' "$IB" "$IA" "$IC" "$IA" "$ID_" "$IA" | LG merge --cwd "$CW" >/dev/null
+sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IC\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B1"/' "$T/marcar.sh" > "$T/marcar2.sh"
+CWD="$CW" bash "$T/marcar2.sh" >/dev/null 2>&1
+est() { LG read --cwd "$CW" | awk -F'\t' -v i="$1" '$1==i{print $2}'; }
+[ "$(est "$IA")" = promovido ] && [ "$(est "$ID_")" = promovido ] && ok "marcar: a cabeça e o membro aberto passam a promovido" || bad "marcar: $(est "$IA") $(est "$ID_")"
+[ "$(est "$IB")" = resolvido ] && [ "$(est "$IC")" = descartado ] && ok "marcar: o membro resolvido e o descartado mantêm o veredicto" || bad "marcar apagou veredictos: $(est "$IB") $(est "$IC")"
+LGF="$(LG path --cwd "$CW")"
+[ "$(grep -c '^- destino: BACKLOG.md · B1$' "$LGF")" = 2 ] && grep -q '^- prova: teste verde$' "$LGF" && grep -q '^- razão: fora do âmbito$' "$LGF" && ok "marcar: destino só nos dois promovidos; prova e razão intactas" || bad "destino/prova/razão: $(grep -c '^- destino:' "$LGF")"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

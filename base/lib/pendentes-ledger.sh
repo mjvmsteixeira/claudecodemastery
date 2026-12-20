@@ -28,7 +28,7 @@
 #   Agrupamento: o `assunto` (uma frase) vive na cabeça do grupo; cada membro tem `grupo: <id da cabeça>`. A cabeça tem de existir,
 #   não pode ser o próprio item nem membro de outro grupo (sem cadeias). A origem não se grava: lê-se das linhas `- origem:` dos membros.
 #   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
-#   <ledger>.anterior. resolvido/descartado/promovido -> aberto ganha `- reaberto: <data>` e a prova, razão ou destino passa a `-anterior`. Sem alterações: não reescreve.
+#   <ledger>.anterior. resolvido/descartado/promovido -> aberto ganha `- reaberto: <data>`; a prova, razão ou destino passa a `-anterior` também a partir de caducado e por-triar (sem `reaberto`). Sem alterações: não reescreve.
 # grupo: TSV id · papel (cabeça|membro) · estado · assunto · destino · origem; `—` onde não há valor. `--id` pode ser a cabeça
 #   ou um membro; um item sem grupo é o seu próprio grupo. Id inexistente: exit 2. Sem ledger: exit 1.
 # state: o estado da varredura incremental, num bloco `<!-- estado-varredura` ... `-->` no fim do ficheiro (fora
@@ -314,7 +314,7 @@ for id_, ch in pedido.items():
     if reabre:
         extra["reaberto"] = hoje
     b = next((x for x in range(k + 1, len(item)) if item[x].startswith(b"- bloco:")), k + 1)
-    if reabre:
+    if reabre or (ch.get("estado") == "aberto" and antes in ("caducado", "por-triar")):
         for velho, novo in (("prova", "prova-anterior"), ("razão", "razão-anterior"), ("destino", "destino-anterior")):
             rv, rn = enc("- %s: " % velho), enc("- %s: " % novo)
             if any(item[x].startswith(rv) for x in range(k + 1, b)):

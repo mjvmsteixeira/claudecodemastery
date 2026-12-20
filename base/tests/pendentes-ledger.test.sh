@@ -464,6 +464,47 @@ printf '%s\tgrupo\t\n' "$Q2" | run merge --cwd "$CWD9" >/dev/null 2>&1
 [ "$(awk '/^### /{p=1} p' "$L9" | grep -c '^> ')" = 4 ] && ok "os 4 blocos citados continuam lá" || bad "blocos citados alterados"
 run grupo --cwd "$T/sem-ledger" --id "$Q1" >/dev/null 2>&1; [ $? = 1 ] && ok "grupo sem ledger: exit 1" || bad "grupo sem ledger"
 
+# Revisão: reabertura a partir de caducado e por-triar, linha em branco escrita à mão, tabulação no grupo
+CWD10="$T/promo2"; mkdir -p "$CWD10"
+printf 'r1\t2026-07-01\tuser\t%s\nr2\t2026-07-02\tuser\t%s\nr3\t2026-07-03\tuser\t%s\n' "$(b64 "Falta decidir R1")" "$(b64 "Falta decidir R2")" "$(b64 "Falta decidir R3")" | run append --cwd "$CWD10" >/dev/null
+L10="$(run path --cwd "$CWD10")"
+R1="$(grep '^### p-' "$L10" | sed -n 1p | cut -c5-12)"; R2="$(grep '^### p-' "$L10" | sed -n 2p | cut -c5-12)"; R3="$(grep '^### p-' "$L10" | sed -n 3p | cut -c5-12)"
+py_insere() {  # py_insere <id> <linha de texto exacta> — insere depois da linha de metadados do item
+  python3 -I - "$L10" "$1" "$2" <<'PY'
+import sys
+p, id_, linha = sys.argv[1:4]
+L = open(p, encoding="utf-8").read().split("\n")
+i = next(n for n, l in enumerate(L) if l.startswith("### " + id_ + " "))
+k = next(n for n in range(i, len(L)) if L[n].startswith("- estado: "))
+L.insert(k + 1, linha)
+open(p, "w", encoding="utf-8").write("\n".join(L))
+PY
+}
+sed -i.bak "/^### $R1 /,/^- bloco:/ s/^- estado: por-triar/- estado: caducado/" "$L10"; rm -f "$L10.bak"; py_insere "$R1" "- prazo: 2026-07-09"; py_insere "$R1" "- destino: BACKLOG.md · B1"
+printf '%s\testado\taberto\n' "$R1" | run merge --cwd "$CWD10" >/dev/null
+sed -n "/^### $R1 /,/^- bloco:/p" "$L10" | grep -q '^- destino-anterior: BACKLOG.md · B1$' && ! sed -n "/^### $R1 /,/^- bloco:/p" "$L10" | grep -q '^- destino: ' && ok "caducado -> aberto: o destino passa a destino-anterior" || bad "caducado -> aberto não moveu o destino"
+! sed -n "/^### $R1 /,/^- bloco:/p" "$L10" | grep -q '^- reaberto:' && ok "caducado -> aberto: continua sem '- reaberto:' (comportamento da fase 3)" || bad "reaberto acrescentado a partir de caducado"
+printf '%s\testado\tpromovido\n' "$R1" | run merge --cwd "$CWD10" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "promovido depois de caducado -> aberto: o destino anterior não satisfaz a guarda" || bad "guarda satisfeita por destino-anterior (rc=$rc)"
+py_insere "$R2" "- destino: BACKLOG.md · B2"
+printf '%s\testado\taberto\n' "$R2" | run merge --cwd "$CWD10" >/dev/null
+sed -n "/^### $R2 /,/^- bloco:/p" "$L10" | grep -q '^- destino-anterior: BACKLOG.md · B2$' && ok "por-triar -> aberto: o destino passa a destino-anterior" || bad "por-triar -> aberto não moveu o destino"
+# linha `- destino: ` em branco escrita à mão não satisfaz a guarda (o `tem` faz strip)
+py_insere "$R3" "- destino:    "
+printf '%s\testado\tpromovido\n' "$R3" | run merge --cwd "$CWD10" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "promovido com '- destino:' só com espaços no item: recusado" || bad "destino em branco satisfez a guarda (rc=$rc)"
+# tabulação escrita à mão no assunto não parte as 6 colunas do grupo
+python3 -I - "$L10" "$R3" <<'PY'
+import sys
+p, id_ = sys.argv[1:3]
+L = open(p, encoding="utf-8").read().split("\n")
+i = next(n for n, l in enumerate(L) if l.startswith("### " + id_ + " "))
+k = next(n for n in range(i, len(L)) if L[n].startswith("- estado: "))
+L.insert(k + 1, "- assunto: a\tb")
+open(p, "w", encoding="utf-8").write("\n".join(L))
+PY
+[ "$(run grupo --cwd "$CWD10" --id "$R3" | awk -F'\t' '{print NF}')" = 6 ] && run grupo --cwd "$CWD10" --id "$R3" | cut -f4 | grep -qx 'a b' && ok "grupo: tabulação no assunto vira espaço, continuam 6 colunas" || bad "tabulação partiu as colunas do grupo"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 

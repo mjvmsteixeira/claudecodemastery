@@ -33,7 +33,7 @@ A raiz pode não ser o `$CWD`: o destino desce até aos repositórios imediatame
 
 Num ficheiro versionado, um erro desfaz-se com `git checkout`. Num ficheiro fora do git, a escrita é irreversível. Não se recusa escrever num ficheiro não versionado (a decisão é de quem aprova); diz-se na pergunta, para não ser uma surpresa.
 
-A confirmação faz-se **pelo lançador** (`git ls-files --error-unmatch` e `git diff --quiet` são dois dos quatro subcomandos da allowlist) e **a partir da raiz do destino**: o lançador corre o `git` no directório onde é chamado e o `--project-root` só vale para scripts `*.sh`. Medido: de outro repositório, um caminho relativo igual dá o veredicto desse repositório. Por isso o `cd` à raiz e o caminho absoluto fazem parte do passo. **Não tirar o `cd` do bloco por parecer supérfluo:** sem ele a confirmação mede o repositório de quem chama e responde «versionado» sobre um ficheiro de outro repositório (medido: um `BACKLOG.md` não versionado em B deu `fechado` lançado do cwd de A, e `indeterminado` com `--project-root B`). O `--project-root` não é remédio.
+A confirmação faz-se **pelo lançador** (`git ls-files --error-unmatch` e `git diff --quiet` são dois dos quatro subcomandos da allowlist) e **a partir da raiz do destino**: o lançador corre o `git` no directório onde é chamado e o `--project-root` só vale para scripts `*.sh`. Por isso o `cd` à raiz e o caminho absoluto fazem parte do passo. Medido, com o caminho absoluto que o `pendentes-destino.sh` devolve sempre: sem o `cd`, a confirmação dá `indeterminado` (o `git` do cwd errado não vê o ficheiro), o passo lê `desconhecido` e pára sem saber; com o `cd`, dá o veredicto certo. A falha sem o `cd` é segura, e a razão de o manter é não parar o passo à toa. **Não tirar o `cd` do bloco por parecer supérfluo.** O `--project-root` não é remédio (com ele o mesmo caso dá `indeterminado`). Um caminho **relativo** lançado do cwd de outro repositório daria, esse sim, o veredicto desse repositório; o sistema real não o produz, mas é por isso que o bloco usa só caminhos absolutos.
 
 Em `decisoes` o destino é um directório e o que se escreve é uma entrada nova mais uma linha no índice: confirma-se o índice (`<directório>/README.md`). Sem índice, não há convenção a seguir: parar, como em `nenhum`.
 
@@ -88,7 +88,7 @@ O que não entra:
 
 Numa só mensagem, por esta ordem, para o sim se dar sabendo:
 
-1. o assunto e quantos blocos (e sessões) reúne;
+1. o assunto, quantos blocos (e sessões) reúne e quantos se marcam (os `aberto`; os já resolvidos, descartados ou caducados ficam como estão);
 2. **a raiz** e o caminho do destino, e a linha do `CLAUDE.md` em `declarado`;
 3. o `GIT_ESTADO`, na frase da tabela acima;
 4. o **texto final**, tal como vai ficar escrito, e onde entra;
@@ -96,19 +96,26 @@ Numa só mensagem, por esta ordem, para o sim se dar sabendo:
 
 Os limites conhecidos do destino cobrem-se por esta leitura e não pelo código: um `declarado` aceita qualquer directório do projecto (incluindo `.ssh` ou `.github`) com «registo de decisões»; uma linha indentada com quatro espaços conta como declaração; bytes C1 e caracteres bidi passam na 4.ª coluna. Se a linha ou o caminho destoa de um registo (uma pasta que não é de registos, uma linha que parece código), dizê-lo na pergunta.
 
-Só o sim escreve. «Não», silêncio ou uma alteração ao texto voltam ao ponto 6 (com o texto novo) ou saem do item; nunca se escreve a versão anterior.
+O sim vale **para aquele texto, naquele destino**, e para esse assunto. Um «sim a todos», ou um sim dado a outro item, não promove o resto: cada assunto volta ao ponto 1. Só o sim escreve. «Não», silêncio ou uma alteração ao texto voltam ao ponto 6 (com o texto novo) ou saem do item; nunca se escreve a versão anterior.
 
 ### 7. Escrever e marcar
 
-1. Escrever com as ferramentas de edição, só no que o texto aprovado diz. Num ficheiro existente, **anexar**: não reescrever nem reordenar o que lá está. Em `decisoes`, a entrada nova e a linha do índice; o que a regra do índice disser sobre «Alterações posteriores» fica como está.
+1. Escrever com as ferramentas de edição (`Edit`, `Write`), só no que o texto aprovado diz. **Nunca pelo `Bash`** (`>>`, `tee`, `sed -i`, `cat >`, um `python` que abra o ficheiro): o `Bash` está pré-aprovado no command, por isso uma escrita por aí não pede permissão nenhuma e contornava a segunda confirmação. Num ficheiro existente, **anexar**: não reescrever nem reordenar o que lá está. Em `decisoes`, a entrada nova e a linha do índice, por esta ordem; o que a regra do índice disser sobre «Alterações posteriores» fica como está. **Antes de criar a entrada, confirmar que `AAAA-MM-DD-<assunto>.md` não existe** (ler a pasta): se existir, não se sobrescreve nem se acrescenta lá; dizê-lo e pedir outro nome ao utilizador. Se a entrada foi escrita e a linha do índice falhou, **não marcar `promovido`**: dizer exactamente o que ficou (a entrada existe, o índice não a lista), e repetir só a linha do índice depois do sim, sem recriar a entrada.
 2. Ler o ficheiro outra vez e confirmar que a entrada lá está e que nada mais mudou. Se a escrita falhou ou mudou mais do que devia, **não marcar** e dizê-lo.
-3. Marcar `promovido` **em todos os blocos do assunto**, num só `merge`, com o destino:
+3. Marcar `promovido` **nos blocos do assunto que estão `aberto`**, num só `merge`, com o destino. O estado de cada membro vem da coluna 3 de `grupo`:
 
 ```bash
-for ID in <os ids do grupo>; do
-  printf '%s\testado\tpromovido\n%s\tdestino\t%s\n' "$ID" "$ID" "<ficheiro relativo à raiz> · <entrada>"
-done | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" merge --cwd "$CWD"
+# --- marcar
+ID_ASSUNTO="<id de um bloco do assunto>"
+DESTINO="<ficheiro relativo à raiz> · <entrada>"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" grupo --cwd "$CWD" --id "$ID_ASSUNTO" \
+  | awk -F'\t' '$3 == "aberto" { print $1 }' \
+  | while IFS= read -r ID; do
+      printf '%s\testado\tpromovido\n%s\tdestino\t%s\n' "$ID" "$ID" "$DESTINO"
+    done | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" merge --cwd "$CWD"
 ```
+
+**Só os `aberto`.** Um membro `resolvido` (com `prova`), `descartado` (com `razão`) ou `caducado` (com `prazo`) já tem veredicto: pô-lo a `promovido` apagava-o e deixava o item com a `prova` e o `destino` ao mesmo tempo. Esses ficam como estão, e a pergunta do ponto 6 di-lo («2 dos 4 blocos não se marcam: já estão resolvidos»). Um membro `por-triar` também fica: ainda não foi triado.
 
 O destino é o ficheiro **relativo à raiz** e a entrada (`BACKLOG.md · B14`, `docs/decisions/2026-12-19-x.md`), nunca o texto escrito. O `merge` recusa `promovido` sem destino, como recusa `resolvido` sem prova.
 
@@ -130,3 +137,8 @@ Um `promovido` reabre-se com `estado aberto` (o destino passa a `destino-anterio
 O assunto está gravado no ledger: a cabeça tem `- assunto: <frase>` e cada membro `- grupo: <id da cabeça>`. A origem não se grava, porque se lê das linhas `- origem:` dos membros e uma cópia podia divergir.
 
 `pendentes-ledger.sh grupo --cwd "$CWD" --id <id>` devolve uma linha por bloco (`id`, `papel`, `estado`, `assunto`, `destino`, `origem`), a cabeça primeiro; o `--id` pode ser qualquer membro. Sem agrupamento gravado (um ledger anterior a esta fase, ou um bloco que a triagem não agrupou), cada bloco é o seu próprio assunto, e promovê-lo promove só esse. Dizê-lo, em vez de supor que o assunto são os 14 blocos que o relatório mostrou.
+
+## Limites conhecidos, não corrigidos
+
+- Se `CLAUDE_PLUGIN_ROOT` estiver mal definido, o `read` do destino não recebe nada e `TIPO` fica vazio: tratar como `nenhum` e dizê-lo, sem escrever.
+- Um `declarado` que aponta para um directório sem índice dá um destino sem convenção a seguir: como em `decisoes` sem índice, pára.

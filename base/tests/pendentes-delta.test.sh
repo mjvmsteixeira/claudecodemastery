@@ -121,7 +121,7 @@ r="$(bash "$DELTA" "$T/pa" "$T/pd")"
 case "$r" in *"promoveram=0"*"promovidos=1 mudou=0") ok "promovido que continua promovido: promoveram=0, mudou=0";; *) bad "promovido parado: $r";; esac
 tsv p-000001 promovido > "$T/pa"; tsv p-000001 aberto > "$T/pd"
 r="$(bash "$DELTA" "$T/pa" "$T/pd")"
-case "$r" in *"promoveram=0"*"promovidos=0 mudou=0") ok "promovido -> aberto: não conta como promoveram";; *) bad "promovido reaberto: $r";; esac
+case "$r" in *"reabriram=1 promoveram=0"*"abertos=1"*"promovidos=0 mudou=1") ok "promovido -> aberto: reabriram=1, mudou=1 (o ledger grava - reaberto:)";; *) bad "promovido reaberto: $r";; esac
 tsv p-000009 promovido > "$T/pd"; : > "$T/pa"
 r="$(bash "$DELTA" "$T/pa" "$T/pd")"
 case "$r" in *"novos=1"*"promoveram=1"*"mudou=1") ok "novo -> promovido conta em promoveram";; *) bad "novo promovido: $r";; esac
