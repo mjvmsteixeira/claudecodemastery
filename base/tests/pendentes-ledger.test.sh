@@ -558,6 +558,8 @@ for r in $(seq 1 $rodadas); do
 done
 echo "  (corridas de append paralelo: $rodadas, itens perdidos: $perdidos, duplicados: $dupl, avisos de item malformado: $malf)"
 [ "$falhou_rc" = 0 ] && [ "$perdidos" = 0 ] && ok "append paralelo: nenhum item perdido em $rodadas corridas (total = 1 + soma do reportado)" || bad "append paralelo: $perdidos itens perdidos em $rodadas corridas, $falhou_rc com rc != 0"
+# Nota: esta asserção é estruturalmente incapaz de falhar (ids derivados de hash do conteúdo, mais exclusão mútua pelo
+# trinco). Está aqui por rastrear o que o brief pedia («sem duplicados»), não como cobertura: a que conta é a dos perdidos.
 [ "$dupl" = 0 ] && ok "append paralelo: sem ids duplicados" || bad "append paralelo: $dupl duplicados"
 [ "$malf" = 0 ] && ok "append paralelo: ficheiro lido sem itens malformados" || bad "append paralelo: $malf avisos de item malformado"
 [ ! -e "$L12.trinco" ] && ok "append paralelo: trinco removido no fim" || bad "append paralelo: trinco ficou"
@@ -584,7 +586,7 @@ echo "  (append contra merge/state --write: itens perdidos: $perdidos)"
 # Trinco ocupado por um processo vivo: desistir é exit 4, stdout vazio, uma linha em stderr; o trinco alheio fica
 sleep 30 & DONO=$!
 mkdir "$L12.trinco"; printf '%s\n' "$DONO" > "$L12.trinco/pid"
-antes="$(cksum < "$L12")"
+antes="$(cksum < "$L12")"; INO="$(ls -di "$L12.trinco" | cut -d" " -f1)"
 out="$(tsv_n "x-" | PRUMO_PENDENTES_TRINCO_ESPERA=1 run append --cwd "$CWD12" 2>"$T/err")"; rc=$?
 [ "$rc" = 4 ] && [ -z "$out" ] && [ "$(wc -l < "$T/err" | tr -d ' ')" = 1 ] && grep -q 'trinco' "$T/err" && ok "trinco ocupado: append sai 4, stdout vazio, uma linha em stderr" || bad "trinco ocupado: rc=$rc out='$out'"
 printf '%s\tporquê\tx\n' "$SEED" | PRUMO_PENDENTES_TRINCO_ESPERA=1 run merge --cwd "$CWD12" >/dev/null 2>&1; rc=$?
@@ -594,7 +596,24 @@ printf 'S9\t1\t10\tab\tcd\n' | PRUMO_PENDENTES_TRINCO_ESPERA=1 run state --cwd "
 run read --cwd "$CWD12" >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "trinco ocupado: read não precisa do trinco" || bad "trinco ocupado: read rc=$rc"
 [ "$antes" = "$(cksum < "$L12")" ] && [ -d "$L12.trinco" ] && [ "$(cat "$L12.trinco/pid")" = "$DONO" ] && ok "quem desiste não toca no ledger nem remove o trinco alheio" || bad "quem desiste mexeu no ledger ou no trinco alheio"
+[ "$(ls -di "$L12.trinco" | cut -d" " -f1)" = "$INO" ] && [ -z "$(ls -d "$L12".trinco.velho.* 2>/dev/null)" ] && ok "trinco com dono vivo: respeitado sem ser movido (nem rasto de .velho)" || bad "trinco com dono vivo foi movido"
+# Dono vivo mas trinco com mais de 10 minutos (pid reutilizado por um processo alheio): quebra-se, a captura não pára
+touch -t 202001010000 "$L12.trinco"
+n="$(tsv_n "u-" | PRUMO_PENDENTES_TRINCO_ESPERA=5 run append --cwd "$CWD12" 2>/dev/null)"; rc=$?
+[ "$rc" = 0 ] && [ "$n" = 10 ] && [ ! -e "$L12.trinco" ] && ok "trinco com pid vivo mas velho (pid reutilizado): quebrado, append faz-se" || bad "trinco velho com pid vivo: rc=$rc n='$n'"
 kill "$DONO" 2>/dev/null; wait "$DONO" 2>/dev/null
+# Sobras .velho.* de um processo que morreu a meio da quebra: limpas quando se toma o trinco
+mkdir -p "$L12.trinco.velho.99999/x"
+n="$(tsv_n "o-" | run append --cwd "$CWD12" 2>/dev/null)"
+[ "$n" = 10 ] && [ -z "$(ls -d "$L12".trinco.velho.* 2>/dev/null)" ] && ok "sobras .velho.* órfãs limpas ao tomar o trinco" || bad "sobras .velho.* ficaram"
+# Posse: se o trinco passou a ser de outro processo durante o append, não é apagado por nós à saída
+sleep 30 & OUTRO=$!
+tsv_n "k-" | "$BASH" "$SCRIPT" append --cwd "$CWD12" >/dev/null 2>&1 & ALVO=$!
+for _ in $(seq 1 100); do [ "$(cat "$L12.trinco/pid" 2>/dev/null)" = "$ALVO" ] && break; sleep 0.02; done
+printf '%s\n' "$OUTRO" > "$L12.trinco/pid"
+wait "$ALVO" 2>/dev/null
+[ "$(cat "$L12.trinco/pid" 2>/dev/null)" = "$OUTRO" ] && ok "trinco que já não é nosso: não é apagado à saída" || bad "apagámos um trinco alheio à saída"
+kill "$OUTRO" 2>/dev/null; wait "$OUTRO" 2>/dev/null; rm -rf "$L12.trinco"
 
 # Trinco sem dono (o processo morreu com ele na mão): é recuperado, não é eterno
 sleep 0 & MORTO=$!; wait "$MORTO"

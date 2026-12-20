@@ -42,7 +42,7 @@
 #   Os três tomam um trinco, o directório `<ledger>.trinco` (mkdir é atómico), com o pid do dono lá dentro; sem ele um append
 #   concorrente com um os.replace escreve no inode velho e perde-se por inteiro, com os dois a reportar sucesso. read, path,
 #   grupo e state sem --write não o tomam. O trinco é removido em todas as saídas (recusas e SIGTERM/SIGINT/SIGHUP incluídos).
-#   Um trinco cujo dono já morreu (SIGKILL), ou sem pid e com mais de um minuto, é desfeito por quem o encontra.
+#   Um trinco cujo dono já morreu (SIGKILL), sem pid e com mais de 1 minuto, ou com mais de 10 minutos (pid reutilizado), é desfeito por quem o encontra.
 #   Espera até PRUMO_PENDENTES_TRINCO_ESPERA segundos (30 por omissão). Desistir é exit 4, stdout vazio e uma linha em stderr:
 #   nunca `0` itens, que quem chama leria como «não há pendentes».
 set -uo pipefail
@@ -78,25 +78,42 @@ LEDGER="$HOME/.prumo/pendentes/$NOME-$SHA12.md"
 if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
 
 TRINCO="$LEDGER.trinco"; TENHO_TRINCO=0
-liberta_trinco() { if [ "$TENHO_TRINCO" = 1 ]; then TENHO_TRINCO=0; rm -rf "$TRINCO"; fi; }
+# Só remove o trinco se ainda for o nosso (o pid lá dentro é o deste processo): um trinco quebrado por engano e recriado
+# por outro processo não pode ser apagado por nós à saída.
+liberta_trinco() {
+  if [ "$TENHO_TRINCO" = 1 ]; then
+    TENHO_TRINCO=0
+    [ "$(cat "$TRINCO/pid" 2>/dev/null)" != "$$" ] || rm -rf "$TRINCO"
+  fi
+}
+# Quebrar um trinco lê o dono SEM lhe tocar; só se o dono morreu (ou o trinco é velho demais para ser verdade) é que se
+# move para um nome único (mv sobre um nome que já não existe: só um dos concorrentes o apanha) e se apaga. Nunca se
+# devolve: devolver sobre um `$TRINCO` entretanto recriado aninhava-se lá dentro e deixava dois donos. Duas TOCTOU
+# aceites: o dono morrer entre a leitura e o mv move o trinco de um morto (o objectivo); o directório ser recriado por um
+# vivo nesse intervalo custa a esse vivo uma desistência (exit 4), nunca dois donos.
 desfaz_trinco_velho() {
-  local velho="$TRINCO.velho.$$" dono
-  mv "$TRINCO" "$velho" 2>/dev/null || return 0
-  dono="$(cat "$velho/pid" 2>/dev/null)"
-  if [ -n "$dono" ] && kill -0 "$dono" 2>/dev/null; then mv "$velho" "$TRINCO" 2>/dev/null || rm -rf "$velho"; else rm -rf "$velho"; fi
+  local velho="$TRINCO.velho.$$"
+  mv "$TRINCO" "$velho" 2>/dev/null && rm -rf "$velho"
 }
 pede_trinco() {
-  local espera="${PRUMO_PENDENTES_TRINCO_ESPERA:-30}" n=0 dono
+  local espera="${PRUMO_PENDENTES_TRINCO_ESPERA:-30}" n=0 dono v
   case "$espera" in ''|*[!0-9]*) espera=30 ;; esac
   trap liberta_trinco EXIT
   trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP
   while :; do
     if mkdir "$TRINCO" 2>/dev/null; then
-      TENHO_TRINCO=1; printf '%s\n' "$$" > "$TRINCO/pid"; return 0
+      TENHO_TRINCO=1; printf '%s\n' "$$" > "$TRINCO/pid"
+      for v in "$TRINCO".velho.*; do [ ! -e "$v" ] || rm -rf "$v"; done
+      return 0
     fi
     dono="$(cat "$TRINCO/pid" 2>/dev/null)"
     if [ -n "$dono" ]; then
-      kill -0 "$dono" 2>/dev/null || desfaz_trinco_velho
+      # Dono morto: quebra. Dono vivo: respeita-se, salvo se o trinco tem mais de 10 minutos (pid reutilizado por um
+      # processo alheio; sem este limite a captura pararia, em silêncio, enquanto esse processo vivesse). Um append
+      # legítimo que dure mais de 10 minutos perderia o trinco: está muito acima dos ~11 s medidos em 107 ids.
+      if ! kill -0 "$dono" 2>/dev/null || [ -n "$(find "$TRINCO" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
+        desfaz_trinco_velho
+      fi
     elif [ -n "$(find "$TRINCO" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
       desfaz_trinco_velho
     fi
