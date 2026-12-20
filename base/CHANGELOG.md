@@ -4,7 +4,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento
 
 ## v1.8.0 — 2026-12-20
 
-**`/prumo-pendentes` passa a alimentar-se sozinho (fase 5): um hook `SessionStart` varre as transcrições do projecto e regista os candidatos a pendente no ledger, sem ninguém o pedir.** Corre em segundo plano (`async`), por isso não atrasa o arranque da sessão: a primeira varredura de um projecto grande demora segundos de trabalho de fundo, as seguintes só leem o que é novo. Nunca falha a sessão: qualquer erro do hook sai 0.
+**`/prumo-pendentes` passa a alimentar-se sozinho (fase 5): um hook `SessionStart` varre as transcrições do projecto e regista os candidatos a pendente no ledger, sem ninguém o pedir.** Corre em segundo plano (`async`), por isso não atrasa o arranque da sessão: a primeira varredura de um projecto grande demora tempo de trabalho de fundo (11,91 s no corpus real deste projecto: 10 transcrições, 320 MB), as seguintes só leem o que é novo. Nunca falha a sessão: qualquer erro do hook sai 0.
 
 **A linha com as contagens vai para o contexto do agente e não é mostrada a quem usa.** É uma limitação da plataforma para hooks assíncronos: o texto chega ao agente, não ao terminal. Para ver o que o hook encontrou, corre `/prumo-pendentes`.
 

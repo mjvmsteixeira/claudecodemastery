@@ -145,6 +145,22 @@ printf '{"session_id":"x","cwd":"%s"}' "$CW" | CLAUDE_PLUGIN_ROOT="$FP" "$BASH" 
 [ "$RC" = 0 ] && [ ! -s "$T/out" ] && ok "append exit 4 sem saída: o hook sai 0 sem emitir" || bad "append exit 4: rc=$RC out='$(cat "$T/out")'"
 [ "$(estado_linhas "$CW")" = 0 ] && [ "$(itens "$CW")" = 0 ] && ok "append exit 4 sem saída: o estado não é gravado (os itens releem-se)" || bad "append exit 4: estado com $(estado_linhas "$CW") linhas"
 
+# Orçamento esgotado antes da escrita (I2): o `append` não arranca e o ledger fica byte a byte igual. O `state` lento gasta o
+# orçamento de 1 s; o scan corre e termina no piso de 1 s; sem orçamento por gastar o hook sai sem escrever e a sessão
+# seguinte, com orçamento, não perdeu nada.
+projecto o1 alfa:rollover
+hook "$CW" atual
+L="$(LG path --cwd "$CW")"; sessao beta "backups"; cp "$L" "$T/ledger-o1"
+printf '#!/usr/bin/env bash\ncase "$1" in\n  append) touch "%s"; exec "%s" "%s" "$@";;\n  state) case " $* " in *" --write "*) exec "%s" "%s" "$@";; *) exec sleep 2;; esac;;\n  *) exec "%s" "%s" "$@";;\nesac\n' "$T/append-correu" "$BASH" "$BASE/lib/pendentes-ledger.sh" "$BASH" "$BASE/lib/pendentes-ledger.sh" "$BASH" "$BASE/lib/pendentes-ledger.sh" > "$FP/lib/pendentes-ledger.sh"
+rm -f "$T/append-correu"
+printf '{"session_id":"atual","cwd":"%s"}' "$CW" | CLAUDE_PLUGIN_ROOT="$FP" PRUMO_PENDENTES_HOOK_ORCAMENTO=1 "$BASH" "$HOOK" >"$T/out" 2>"$T/err"; RC=$?
+[ "$RC" = 0 ] && [ ! -e "$T/append-correu" ] && [ ! -s "$T/out" ] && ok "orçamento esgotado pelo scan: o append não arranca, exit 0, sem saída" || bad "orçamento esgotado: rc=$RC append=$([ -e "$T/append-correu" ] && echo correu || echo não)"
+cmp -s "$L" "$T/ledger-o1" && ok "orçamento esgotado: o ledger fica byte a byte igual (nem estado, nem item)" || bad "orçamento esgotado: o ledger mudou"
+grep -q 'orçamento esgotado' "$T/err" && ok "orçamento esgotado: diz em stderr que a escrita fica para a próxima sessão" || bad "orçamento esgotado: stderr='$(cat "$T/err")'"
+hook "$CW" atual
+[ "$RC" = 0 ] && [ "$(itens "$CW")" = 2 ] && [ "$(ctx)" = "$(linha 1 2)" ] && ok "sessão seguinte, com orçamento: o que ficou por escrever entra (nada se perdeu)" || bad "sessão seguinte: rc=$RC itens=$(itens "$CW") ctx='$(ctx)'"
+[ "$(wc -l < "$T/out" | tr -d ' ')" = 1 ] && ok "o JSON emitido é uma só linha (jq -c, sem exigir o Claude Code 2.1.295)" || bad "JSON em várias linhas: $(wc -l < "$T/out") linhas"
+
 # Sem timeout/gtimeout: o fallback perl captura e corta
 semfer "$T/sem-timeout" timeout gtimeout
 projecto k alfa:rollover beta:backups

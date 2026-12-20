@@ -23,6 +23,7 @@
 # imprimiu um número, state --write. O que decide é esse número, não o exit: o exit 1 do append é sucesso parcial
 # (houve linhas recusadas, as outras entraram) e uma recusa determinista repetir-se-ia em cada sessão.
 # Sem número (p. ex. o exit 4 do trinco) os itens não entraram: não se grava o estado, para a próxima os reler.
+# Os comandos que escrevem (append, state --write) só arrancam com orçamento por gastar; os de leitura têm o piso de 1 s.
 # Sem `-e` de propósito: um comando falhado sai 0 em silêncio, não mata o hook.
 set -uo pipefail
 
@@ -65,6 +66,13 @@ prazo() {
   fi
 }
 LG() { prazo "$BASH" "$LIB/pendentes-ledger.sh" "$@"; }
+# com_orcamento — falha (com uma linha em stderr) se o orçamento acabou. Guarda dos comandos que escrevem: o piso de 1 s
+# do `prazo` serve a leitura; num `append` mataria a escrita a meio, e um bloco truncado regista o id e nunca mais é
+# anexado (perda permanente e silenciosa). Não arrancar não perde nada: o estado não foi gravado e a sessão seguinte relê.
+com_orcamento() {
+  [ $(( ORC - SECONDS )) -ge 1 ] && return 0
+  echo "prumo-pendentes: orçamento esgotado, a escrita fica para a próxima sessão" >&2; return 1
+}
 
 TMP="$(mktemp -d 2>/dev/null)" || exit 0
 trap 'rm -rf "$TMP"' EXIT
@@ -74,15 +82,16 @@ LG state --cwd "$CWD" > "$TMP/estado" 2>/dev/null || : > "$TMP/estado"
 prazo "$BASH" "$LIB/pendentes-scan.sh" --cwd "$CWD" ${EXCL[@]+"${EXCL[@]}"} --state "$TMP/estado" --state-out "$TMP/estado-novo" \
   > "$TMP/scan" 2>/dev/null </dev/null || exit 0
 
+com_orcamento || exit 0
 NOVOS="$(LG append --cwd "$CWD" < "$TMP/scan" 2>"$TMP/append-err")"; RC=$?
 case "$NOVOS" in ''|*[!0-9]*) exit 0;; esac
 [ "$RC" = 0 ] || echo "prumo-pendentes: o append recusou algumas linhas (exit $RC); as restantes entraram" >&2
-[ -s "$TMP/estado-novo" ] && { LG state --cwd "$CWD" --write < "$TMP/estado-novo" >/dev/null 2>&1 || true; }
+[ -s "$TMP/estado-novo" ] && com_orcamento && { LG state --cwd "$CWD" --write < "$TMP/estado-novo" >/dev/null 2>&1 || true; }
 
 TOTAL="$(LG read --cwd "$CWD" 2>/dev/null | awk -F'\t' '$2 == "por-triar"' | wc -l | tr -d ' ')"
 case "$TOTAL" in ''|*[!0-9]*) TOTAL=0;; esac
 [ "$NOVOS" -gt 0 ] || [ "$TOTAL" -gt 0 ] || exit 0
 
-jq -n --arg t "prumo-pendentes: $NOVOS candidatos novos nesta varredura, $TOTAL por triar no total — /prumo-pendentes" \
+jq -nc --arg t "prumo-pendentes: $NOVOS candidatos novos nesta varredura, $TOTAL por triar no total — /prumo-pendentes" \
   '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $t}}'
 exit 0

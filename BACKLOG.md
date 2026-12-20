@@ -263,3 +263,13 @@ Essa regra existe para impedir um rename cego — e continua certa nesse sentido
 **Risco:** médio-alto e concentrado na fase 3. O `secops` tem 8 hooks, e os de Vault falham fechados: uma variável mal resolvida não degrada, bloqueia. Fazer com o modo em `dev` e só depois validar em `prod`.
 
 **Não fazer com sed sobre o repositório inteiro.** 876 ocorrências em 70 ficheiros, com quatro naturezas diferentes misturadas — um replace global acerta nos exemplos e parte os objectos reais.
+
+---
+
+## B17 · Varredura de pendentes: gravar o progresso por sessão, não por corrida
+
+**Estado:** em aberto. Medido a 2026-12-20 no corpus real deste projecto (10 transcrições, 320 MB): a varredura completa demora 11,91 s de trabalho de fundo, e o `--state-out` do `pendentes-scan.sh` só é escrito no fim, tudo ou nada. **Porquê:** um corte a meio não deixa nada gravado. O corte vem do orçamento do hook (`PRUMO_PENDENTES_HOOK_ORCAMENTO`) ou do teardown do `claude -p`, que termina qualquer hook assíncrono ainda a correr (documentado: o hook é finalizado com o resultado `cancelled`). Cada invocação headless que acabe antes dos 11,91 s recomeça a varredura completa e nunca grava estado: cerca de 12 s de CPU por invocação, indefinidamente, até uma sessão interactiva chegar ao fim. Cada corrida cortada deixa também um `mktemp -d` órfão, porque o `trap … EXIT` não corre num sinal não apanhado.
+
+**O que resolve:** gravar o estado da varredura **por sessão**, com checkpoint à medida que cada `.jsonl` é processado, e não por corrida. O corte de orçamento e o teardown deixam de desperdiçar o trabalho já feito, e «desistir» deixa de significar «recomeçar do zero»: a corrida seguinte retoma na primeira transcrição sem estado. Tem de ir com um trap que limpe o directório temporário também em SIGTERM.
+
+**Porque não está feito:** mexe no `pendentes-scan.sh`, código das fases 1 a 4, e abri-lo numa vaga de correcção sem revisão de task própria é pior do que a dívida. **Contorno até lá:** `PRUMO_PENDENTES_HOOK=0` em uso headless (documentado no `base/README.md`, secção «Uso headless»).

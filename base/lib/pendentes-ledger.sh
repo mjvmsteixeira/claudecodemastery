@@ -41,7 +41,10 @@
 # Concorrência: append, merge e state --write escrevem, e duas sessões abertas ao mesmo tempo são o caso normal.
 #   Os três tomam um trinco, o directório `<ledger>.trinco` (mkdir é atómico), com o pid do dono lá dentro; sem ele um append
 #   concorrente com um os.replace escreve no inode velho e perde-se por inteiro, com os dois a reportar sucesso. read, path,
-#   grupo e state sem --write não o tomam. O trinco é removido em todas as saídas (recusas e SIGTERM/SIGINT/SIGHUP incluídos).
+#   grupo e state sem --write não o tomam. Tomam-no sempre, mesmo sem ledger (que então é exit 1): verificar «há ledger?» antes do trinco é uma TOCTOU.
+#   É exclusão entre PROCESSOS. O §8.5 do spec convida a editar este ficheiro à mão: um editor que grava o ficheiro inteiro enquanto um processo de fundo
+#   (o hook de captura) lá escreve clobbera o append concorrente, e o trinco não o vê. Edita com a captura desligada (PRUMO_PENDENTES_HOOK=0) ou fora de uma sessão a abrir.
+#   O trinco é removido em todas as saídas (recusas e SIGTERM/SIGINT/SIGHUP incluídos).
 #   Um trinco cujo dono já morreu (SIGKILL), sem pid e com mais de 1 minuto, ou com mais de 10 minutos (pid reutilizado), é desfeito por quem o encontra.
 #   Espera até PRUMO_PENDENTES_TRINCO_ESPERA segundos (30 por omissão). Desistir é exit 4, stdout vazio e uma linha em stderr:
 #   nunca `0` itens, que quem chama leria como «não há pendentes».
@@ -126,8 +129,12 @@ pede_trinco() {
     sleep 0.1
   done
 }
-if [ "$CMD" = append ]; then mkdir -p "$(dirname "$LEDGER")"; pede_trinco
-elif [ "$CMD" = merge ] || { [ "$CMD" = state ] && [ "$WRITE" = 1 ]; }; then [ ! -f "$LEDGER" ] || pede_trinco; fi
+# Os três tomam o trinco sempre, antes de qualquer `[ -f "$LEDGER" ]`: decidir «há ledger?» fora do trinco deixava um
+# append concorrente criá-lo entre essa verificação e a da linha `if [ ! -f ... ]` abaixo, e o merge/state --write
+# reescrevia sem exclusão. Sem ledger continua a ser exit 1 (sem concorrência o trinco é instantâneo).
+if [ "$CMD" = append ] || [ "$CMD" = merge ] || { [ "$CMD" = state ] && [ "$WRITE" = 1 ]; }; then
+  mkdir -p "$(dirname "$LEDGER")"; pede_trinco
+fi
 
 # read e merge: o ficheiro é tratado como bytes separados por \n e só as linhas de cabeçalho/metadados de um item
 # são decodificadas; o resto atravessa intacto.

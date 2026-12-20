@@ -48,6 +48,13 @@ O hook `SessionStart` `hooks/session-start-pendentes.sh` alimenta o ledger de `/
 - **Desligar:** `PRUMO_PENDENTES_HOOK=0` (por exemplo em `env` no `settings.json`).
 - **Orçamento:** `PRUMO_PENDENTES_HOOK_ORCAMENTO=<segundos inteiros>` (default `120`; `0` faz o hook sair sem varrer). A plataforma não impõe `timeout` a hooks em segundo plano, por isso este é a única rede contra um processo que não termina.
 - **N e M:** N são os candidatos novos desta varredura; M é o total `por-triar` no ledger. Com ambos a zero não emite nada.
+- **Orçamento esgotado:** os comandos que escrevem no ledger (`append`, `state --write`) só arrancam se ainda houver orçamento. Se a varredura o gastar, o hook sai sem escrever e a sessão seguinte repete o trabalho, sem perder nada.
+- **Segunda sessão ao mesmo tempo:** `PRUMO_PENDENTES_TRINCO_ESPERA=<segundos inteiros>` (default `30`) decide quanto tempo uma escrita espera quando outra sessão está a escrever no mesmo ledger. Passado esse tempo desiste sem escrever (exit 4) e o hook tenta de novo na sessão seguinte. Não desliga nada; um valor maior espera mais, um valor menor desiste mais cedo.
+- **Editar o ledger à mão:** o trinco protege contra outros processos, não contra um editor. Se gravares o ficheiro inteiro enquanto o hook lá escreve (por exemplo ao abrir uma sessão noutro terminal), a escrita do hook perde-se. Edita com `PRUMO_PENDENTES_HOOK=0` ou fora do arranque de uma sessão.
+
+### Uso headless (`claude -p`)
+
+Em `claude -p` convém `PRUMO_PENDENTES_HOOK=0`. Nesse modo o Claude Code termina qualquer hook assíncrono que ainda esteja a correr quando a invocação acaba, e a varredura só grava o seu progresso no fim, por inteiro. Numa invocação curta o hook é por isso cortado a meio, não deixa nada gravado e a seguinte recomeça do zero: neste projecto (10 transcrições, 320 MB) são cerca de 12 s de CPU de fundo gastos em cada invocação, sem nunca chegar ao fim. Uma sessão interactiva que dure o suficiente termina a varredura e a partir daí só se lê o que é novo. A correcção de fundo (gravar o progresso por sessão) está no `BACKLOG.md`.
 
 ---
 
