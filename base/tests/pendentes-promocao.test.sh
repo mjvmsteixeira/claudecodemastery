@@ -16,8 +16,11 @@ awk '/^```bash$/ { getline l; if (l == "# --- versionado") { dentro=1; next } } 
 [ -s "$T/bloco.sh" ] && ok "o bloco '# --- versionado' existe em promocao.md" || bad "bloco em falta"
 
 estado() {  # estado <tipo> <alvo> <raiz> [cwd]
-  ( cd "${4:-/}" && TIPO="$1" ALVO="$2" RAIZ="$3" bash -c '. "$0"; printf "%s" "$GIT_ESTADO"' "$T/bloco.sh" )
+  ( cd "${4:-/}" && TIPO="$1" ALVO="$2" RAIZ="$3" "$BASH" -c '. "$0"; printf "%s" "$GIT_ESTADO"' "${BLOCO:-$T/bloco.sh}" )
 }
+
+printf 'GIT_ESTADO="$BASH_VERSION"\n' > "$T/sonda.sh"
+[ "$(BLOCO="$T/sonda.sh" estado backlog x /)" = "$BASH_VERSION" ] && ok "o bloco corre, via o mesmo estado(), no mesmo bash que a suite ($BASH_VERSION)" || bad "o estado() corre o bloco noutro bash que a suite"
 
 R="$T/repo"; mkdir -p "$R/docs/decisions" && cd "$R" || exit 1
 git init -q; git config user.email t@t.t; git config user.name t
@@ -51,7 +54,7 @@ grep -q '^| `desconhecido` | \*\*o passo pára' "$DOC" && ! grep -q 'fora de um 
 # A armadilha medida: outro repositório, com o mesmo nome de ficheiro versionado, como cwd do chamador
 O="$T/outro"; mkdir -p "$O"; (cd "$O" && git init -q && git config user.email t@t.t && git config user.name t && echo o > solto.md && git add solto.md && git commit -qm o)
 [ "$(estado backlog "$R/solto.md" "$R" "$O")" = nao-versionado ] && ok "cwd noutro repositório com um ficheiro do mesmo nome versionado: não herda o veredicto dele" || bad "armadilha do cwd: $(estado backlog "$R/solto.md" "$R" "$O")"
-OUT="$(cd "$O" && bash "$BASE/lib/pendentes-predicate.sh" --meaning open-on-failure -- git ls-files --error-unmatch solto.md)"
+OUT="$(cd "$O" && "$BASH" "$BASE/lib/pendentes-predicate.sh" --meaning open-on-failure -- git ls-files --error-unmatch solto.md)"
 [ "$OUT" = fechado ] && ok "o lançador corre o git no cwd do chamador (é por isso que o bloco faz cd)" || bad "premissa do cwd mudou: $OUT"
 
 # Os três braços que um bloco mutado deixava dizer «versionado» sobre o que não é
@@ -69,14 +72,14 @@ D="$T/dec"; mkdir -p "$D/docs/decisions"; (cd "$D" && git init -q && git config 
 awk '/^```bash$/ { getline l; if (l == "# --- marcar") { dentro=1; next } } dentro && /^```$/ { exit } dentro { print }' "$DOC" > "$T/marcar.sh"
 [ -s "$T/marcar.sh" ] && ok "o bloco '# --- marcar' existe em promocao.md" || bad "bloco marcar em falta"
 export HOME="$T/home"; mkdir -p "$HOME"; CW="$T/pj"; mkdir -p "$CW"
-LG() { bash "$BASE/lib/pendentes-ledger.sh" "$@"; }
+LG() { "$BASH" "$BASE/lib/pendentes-ledger.sh" "$@"; }
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 printf 'a\t2026-07-01\tuser\t%s\nb\t2026-07-02\tuser\t%s\nc\t2026-07-03\tuser\t%s\nd\t2026-07-04\tuser\t%s\n' "$(b64 "Falta decidir A")" "$(b64 "Falta decidir B")" "$(b64 "Falta decidir C")" "$(b64 "Falta decidir D")" | LG append --cwd "$CW" >/dev/null
 set -- $(LG read --cwd "$CW" | cut -f1); IA=$1; IB=$2; IC=$3; ID_=$4
 printf '%s\testado\taberto\n%s\tassunto\tAssunto de teste\n%s\testado\tresolvido\n%s\tprova\tteste verde\n%s\testado\tdescartado\n%s\trazão\tfora do âmbito\n%s\testado\taberto\n' "$IA" "$IA" "$IB" "$IB" "$IC" "$IC" "$ID_" | LG merge --cwd "$CW" >/dev/null
 printf '%s\tgrupo\t%s\n%s\tgrupo\t%s\n%s\tgrupo\t%s\n' "$IB" "$IA" "$IC" "$IA" "$ID_" "$IA" | LG merge --cwd "$CW" >/dev/null
 sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IC\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B1"/' "$T/marcar.sh" > "$T/marcar2.sh"
-CWD="$CW" bash "$T/marcar2.sh" >/dev/null 2>&1
+CWD="$CW" "$BASH" "$T/marcar2.sh" >/dev/null 2>&1
 est() { LG read --cwd "$CW" | awk -F'\t' -v i="$1" '$1==i{print $2}'; }
 [ "$(est "$IA")" = promovido ] && [ "$(est "$ID_")" = promovido ] && ok "marcar: a cabeça e o membro aberto passam a promovido" || bad "marcar: $(est "$IA") $(est "$ID_")"
 [ "$(est "$IB")" = resolvido ] && [ "$(est "$IC")" = descartado ] && ok "marcar: o membro resolvido e o descartado mantêm o veredicto" || bad "marcar apagou veredictos: $(est "$IB") $(est "$IC")"
@@ -86,23 +89,23 @@ LGF="$(LG path --cwd "$CW")"
 # O número do merge é lido: um grupo que falha (id inexistente) não pode acabar em sucesso silencioso
 cp "$LGF" "$T/antes-falha"
 sed -e 's/^ID_ASSUNTO=.*/ID_ASSUNTO="p-ffffff"/' -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B9"/' "$T/marcar.sh" > "$T/marcar3.sh"
-SAI="$(CWD="$CW" bash "$T/marcar3.sh" 2>"$T/err3")"; rc=$?
+SAI="$(CWD="$CW" "$BASH" "$T/marcar3.sh" 2>"$T/err3")"; rc=$?
 [ "$rc" != 0 ] && grep -q 'o grupo falhou' "$T/err3" && ! grep -q 'nenhum membro aberto' "$T/err3" && [ "$SAI" != 0 ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo com id inexistente pára com exit != 0 e mensagem, sem '0' de sucesso (rc=$rc)" || bad "marcar com grupo falhado: rc=$rc saída='$SAI'"
 # Um grupo sem nenhum membro aberto também pára (já tudo promovido pela corrida anterior)
-CWD="$CW" bash "$T/marcar2.sh" >/dev/null 2>"$T/err4"; rc=$?
+CWD="$CW" "$BASH" "$T/marcar2.sh" >/dev/null 2>"$T/err4"; rc=$?
 [ "$rc" != 0 ] && grep -q 'nenhum membro aberto' "$T/err4" && ! grep -q 'o grupo falhou' "$T/err4" && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo sem membros abertos pára com mensagem em vez de marcar 0" || bad "marcar sem abertos: rc=$rc"
 # Caminho feliz: imprime o número que o merge confirmou
 printf 'e\t2026-07-05\tuser\t%s\n' "$(b64 "Falta decidir E")" | LG append --cwd "$CW" >/dev/null
 IE="$(LG read --cwd "$CW" | cut -f1 | tail -1)"; printf '%s\testado\taberto\n' "$IE" | LG merge --cwd "$CW" >/dev/null
 sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IE\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B2"/' "$T/marcar.sh" > "$T/marcar5.sh"
-[ "$(CWD="$CW" bash "$T/marcar5.sh" 2>/dev/null)" = "marcados: 1" ] && [ "$(est "$IE")" = promovido ] && ok "marcar: um item aberto, o merge confirma 1 e o bloco di-lo" || bad "marcar feliz: $(est "$IE")"
+[ "$(CWD="$CW" "$BASH" "$T/marcar5.sh" 2>/dev/null)" = "marcados: 1" ] && [ "$(est "$IE")" = promovido ] && ok "marcar: um item aberto, o merge confirma 1 e o bloco di-lo" || bad "marcar feliz: $(est "$IE")"
 
 # Stub do ledger: delega tudo no real excepto o merge, que consome o stdin e imprime/sai como mandado
 SR="$T/stubroot"; mkdir -p "$SR/lib"
 cat > "$SR/lib/pendentes-ledger.sh" <<STUB
 #!/usr/bin/env bash
 if [ "\$1" = merge ]; then cat >/dev/null; echo "\${STUB_N:-0}"; exit "\${STUB_RC:-0}"; fi
-exec bash "$BASE/lib/pendentes-ledger.sh" "\$@"
+exec "$BASH" "$BASE/lib/pendentes-ledger.sh" "\$@"
 STUB
 printf 'f\t2026-07-06\tuser\t%s\ng\t2026-07-07\tuser\t%s\n' "$(b64 "Falta decidir F")" "$(b64 "Falta decidir G")" | LG append --cwd "$CW" >/dev/null
 set -- $(LG read --cwd "$CW" | cut -f1 | tail -2); IF=$1; IG=$2
@@ -110,23 +113,37 @@ printf '%s\testado\taberto\n%s\testado\taberto\n%s\tgrupo\t%s\n' "$IF" "$IG" "$I
 sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IF\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B3"/' "$T/marcar.sh" > "$T/marcar6.sh"
 cp "$LGF" "$T/antes-stub"
 # divergência: 2 abertos, o merge diz 1
-SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=1 CWD="$CW" bash "$T/marcar6.sh" 2>"$T/err6")"; rc=$?
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=1 CWD="$CW" "$BASH" "$T/marcar6.sh" 2>"$T/err6")"; rc=$?
 [ "$rc" = 1 ] && grep -q 'o merge alterou 1 itens e eram esperados 2' "$T/err6" && ! grep -q '^marcados' <<<"$SAI" && ok "marcar: o número do merge diverge do contado: pára com rc=1 e a mensagem da divergência" || bad "divergência: rc=$rc err='$(cat "$T/err6")' saída='$SAI'"
 # merge falhado: rc=3 com número certo na saída; a mensagem diz que o texto está escrito e o item aberto
-SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 STUB_RC=3 CWD="$CW" bash "$T/marcar6.sh" 2>"$T/err7")"; rc=$?
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 STUB_RC=3 CWD="$CW" "$BASH" "$T/marcar6.sh" 2>"$T/err7")"; rc=$?
 [ "$rc" = 1 ] && grep -q 'o merge falhou: o texto está escrito e o item continua aberto' "$T/err7" && ! grep -q 'o merge alterou' "$T/err7" && ! grep -q '^marcados' <<<"$SAI" && cmp -s "$LGF" "$T/antes-stub" && ok "marcar: merge com rc=3 pára com a mensagem do texto já escrito (mesmo com o número certo)" || bad "merge falhado: rc=$rc err='$(cat "$T/err7")'"
 # controlo: o stub com o número certo e rc=0 passa
-SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 CWD="$CW" bash "$T/marcar6.sh" 2>/dev/null)"; rc=$?
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 CWD="$CW" "$BASH" "$T/marcar6.sh" 2>/dev/null)"; rc=$?
 [ "$rc" = 0 ] && [ "$SAI" = "marcados: 2" ] && ok "marcar: controlo do stub, número certo e rc=0: marcados: 2" || bad "controlo do stub: rc=$rc '$SAI'"
 
 # Os passos 1 e 3 dizem o que fazer com o stderr e com a precedência que não serve
 grep -q 'stderr vazio: ausência' "$DOC" && grep -q 'stderr com uma razão: recusa' "$DOC" && grep -q 'o script recusou o destino' "$DOC" && ok "promocao.md passo 1: distingue ausência (stderr vazio) de recusa (stderr com razão)" || bad "passo 1 sem a distinção ausência/recusa"
-grep -q 'pendentes-destino.sh --cwd "\$CWD" --todos' "$DOC" && grep -q 'usar a linha seguinte à de `decisoes`' "$DOC" && grep -q 'Se a lista não tem outra linha, aí sim parar' "$DOC" && ok "promocao.md passo 3: decisões recusada, corre --todos e usa a fonte seguinte; sem seguinte, pára" || bad "passo 3 sem o escape --todos"
+grep -q 'pendentes-destino.sh --cwd "\$CWD" --todos' "$DOC" && grep -q 'usar a fonte seguinte à do directório de decisões, qualquer que seja o tipo com que chegou' "$DOC" && grep -q 'Se a lista não tem outra linha, aí sim parar' "$DOC" && ok "promocao.md passo 3: decisões recusada, corre --todos e usa a fonte seguinte; sem seguinte, pára" || bad "passo 3 sem o escape --todos"
 
 # Os resumos da promoção dizem o mesmo que a referência: só os `aberto`; e o allowed-tools não promete um pedido
 CMD="$BASE/commands/prumo-pendentes.md"; SK="$BASE/skills/prumo-pendentes/SKILL.md"
 ! grep -rq 'todos os blocos do assunto' "$BASE/commands" "$BASE/skills" && grep -q 'blocos do assunto que estão `aberto`' "$CMD" && grep -q 'blocos do assunto que estão `aberto`' "$SK" && ok "command e SKILL marcam só os blocos abertos (nenhum «todos os blocos do assunto» no plugin)" || bad "resumo a mandar marcar todos os blocos"
-! grep -rq 'por isso cada escrita por elas passa\|pede a permissão do Claude Code, além' "$CMD" "$SK" && grep -q 'concede, não restringe' "$CMD" && grep -q 'concede, não restringe' "$SK" && grep -q 'única confirmação que existe sempre' "$CMD" && grep -q 'única confirmação que existe sempre' "$SK" && ok "command e SKILL nomeiam a condição do Edit/Write em vez de prometerem o pedido" || bad "promessa do pedido de permissão"
+! grep -rq 'por isso cada escrita por elas passa\|pede a permissão do Claude Code, além' "$CMD" "$SK" && grep -q 'concede, não restringe' "$CMD" && grep -q 'concede, não restringe' "$SK" && ! grep -rq 'única confirmação que existe sempre' "$CMD" "$SK" && grep -q 'regra da skill, não barreira do sistema: nada a obriga em `auto`' "$CMD" && grep -q 'regra da skill, não barreira do sistema: nada a obriga em `auto`' "$SK" && ok "command e SKILL nomeiam a condição do Edit/Write em vez de prometerem o pedido" || bad "promessa do pedido de permissão"
+
+# O directório de decisões que chega por `declarado` (o caso deste repositório) também recebe a pergunta e o escape
+grep -q 'qualquer outro cujo caminho seja um directório de registo de decisões' "$DOC" && ! grep -q 'linha seguinte à de `decisoes`' "$DOC" && ok "promocao.md passo 3: a pergunta vale para um directório de decisões chegado por declarado" || bad "passo 3 só cobre o tipo decisoes"
+
+# As condições concretas em que Edit/Write não pedem nada, e sob que permissões, ficam nomeadas
+for F in "$CMD" "$SK"; do
+  if grep -q 'sob as permissões em vigor' "$F" && grep -Eq '`auto`, (em )?`acceptEdits`, (em )?bypass,? ou com uma regra `allow` para `Edit`' "$F"; then ok "$(basename "$F"): nomeia auto, acceptEdits, bypass e a regra allow, sob as permissões em vigor"
+  else bad "condições concretas em falta em $F"; fi
+done
+
+# A versão do plugin.json é a da entrada mais recente do CHANGELOG
+PV="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$BASE/.claude-plugin/plugin.json" | head -1)"
+CV="$(sed -n 's/^## v\([0-9][0-9.]*\) .*/\1/p' "$BASE/CHANGELOG.md" | head -1)"
+[ -n "$PV" ] && [ "$PV" = "$CV" ] && ok "plugin.json ($PV) coincide com a entrada mais recente do CHANGELOG" || bad "plugin.json '$PV' vs CHANGELOG '$CV'"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

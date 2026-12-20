@@ -50,11 +50,11 @@ ALVO_G="$ALVO"; [ "$TIPO" = decisoes ] && ALVO_G="$ALVO/README.md"
 GIT_ESTADO="$(cd "$RAIZ" 2>/dev/null && {
   V="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-predicate.sh" --meaning open-on-failure -- git ls-files --error-unmatch "$ALVO_G")"
   case "$V" in
-    fechado)
+    (fechado)
       M="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-predicate.sh" --meaning open-on-failure -- git diff --quiet HEAD -- "$ALVO_G")"
-      case "$M" in fechado) echo versionado ;; aberto) echo modificado ;; *) echo desconhecido ;; esac ;;
-    aberto) echo nao-versionado ;;
-    *) # o lançador junta «não há repositório» e «o git não respondeu» em `indeterminado`; só a mensagem do git os separa
+      case "$M" in (fechado) echo versionado ;; (aberto) echo modificado ;; (*) echo desconhecido ;; esac ;;
+    (aberto) echo nao-versionado ;;
+    (*) # o lançador junta «não há repositório» e «o git não respondeu» em `indeterminado`; só a mensagem do git os separa
       if LC_ALL=C git rev-parse --is-inside-work-tree 2>&1 | grep -q 'not a git repository'; then echo sem-git
       else echo desconhecido; fi ;;
   esac
@@ -74,7 +74,7 @@ GIT_ESTADO="$(cd "$RAIZ" 2>/dev/null && {
 
 ### 3. Perguntas prévias
 
-- **`decisoes`: «isto é mesmo uma decisão?»** Um pendente («falta fazer X») não é uma decisão, e o registo de decisões é o registo de facto do projecto: escrever lá um pedido por cumprir estraga-o para quem o consulta depois. Só segue se o assunto **foi decidido** e o que falta é registá-lo, e só com aprovação explícita. Se não, o destino certo é outro: **correr o passo 1 com `--todos`** (`pendentes-destino.sh --cwd "$CWD" --todos`, uma fonte por linha, pela mesma precedência e com as mesmas colunas) e usar a linha seguinte à de `decisoes`, repetindo os passos 2 e 3 para ela (versionado, e a pergunta própria do seu tipo). O `--todos` lista, não escolhe: quem escolhe é este passo, e propõe a fonte seguinte ao utilizador com a raiz e o caminho à vista. Se a lista não tem outra linha, aí sim parar, e dizê-lo: «este assunto não é uma decisão e o único registo do projecto é o das decisões».
+- **Directório de decisões: «isto é mesmo uma decisão?»** Vale para o destino de tipo `decisoes` e para qualquer outro cujo caminho seja um directório de registo de decisões (um `declarado` que aponta para `docs/decisions`, por exemplo, que é o caso deste repositório: o `--todos` deduplica caminhos e a linha `decisoes` não aparece). Um pendente («falta fazer X») não é uma decisão, e o registo de decisões é o registo de facto do projecto: escrever lá um pedido por cumprir estraga-o para quem o consulta depois. Só segue se o assunto **foi decidido** e o que falta é registá-lo, e só com aprovação explícita. Se não, o destino certo é outro: **correr o passo 1 com `--todos`** (`pendentes-destino.sh --cwd "$CWD" --todos`, uma fonte por linha, pela mesma precedência e com as mesmas colunas) e usar a fonte seguinte à do directório de decisões, qualquer que seja o tipo com que chegou, repetindo os passos 2 e 3 para ela (versionado, e a pergunta própria do seu tipo). O `--todos` lista, não escolhe: quem escolhe é este passo, e propõe a fonte seguinte ao utilizador com a raiz e o caminho à vista. Se a lista não tem outra linha, aí sim parar, e dizê-lo: «este assunto não é uma decisão e o único registo do projecto é o das decisões».
 - **`declarado`: ler a linha.** O `grep` recusa alvos perigosos por forma (`.md` ou directório; nunca `.git/*`, `.env*`, o `CLAUDE.md` nem um hardlink seu), mas não lê prosa: «o backlog é X» e «sem backlog, ver X» passam as duas. Quem aprova vê a linha, e a skill lê-a primeiro e diz se a lê como uma declaração de destino.
 
 ### 4. Ler o ficheiro antes de escrever
