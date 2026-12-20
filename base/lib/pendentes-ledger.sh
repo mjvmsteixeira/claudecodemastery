@@ -38,6 +38,16 @@
 #   --write funde as linhas do stdin sobre as existentes (sessões que já não estão na pasta mantêm a sua entrada),
 #   recoloca o bloco no fim e deixa o resto do ficheiro byte a byte igual. Sem cópia .anterior: o estado é derivado e
 #   perdê-lo só custa uma varredura completa. Linha inválida: exit 2 e nada é escrito. Sem ledger: exit 1.
+# Concorrência: append, merge e state --write escrevem, e duas sessões abertas ao mesmo tempo são o caso normal.
+#   Os três tomam um trinco, o directório `<ledger>.trinco` (mkdir é atómico), com o pid do dono lá dentro; sem ele um append
+#   concorrente com um os.replace escreve no inode velho e perde-se por inteiro, com os dois a reportar sucesso. read, path,
+#   grupo e state sem --write não o tomam. Tomam-no sempre, mesmo sem ledger (que então é exit 1): verificar «há ledger?» antes do trinco é uma TOCTOU.
+#   É exclusão entre PROCESSOS. O §8.5 do spec convida a editar este ficheiro à mão: um editor que grava o ficheiro inteiro enquanto um processo de fundo
+#   (o hook de captura) lá escreve clobbera o append concorrente, e o trinco não o vê. Edita com a captura desligada (PRUMO_PENDENTES_HOOK=0) ou fora de uma sessão a abrir.
+#   O trinco é removido em todas as saídas (recusas e SIGTERM/SIGINT/SIGHUP incluídos).
+#   Um trinco cujo dono já morreu (SIGKILL), sem pid e com mais de 1 minuto, ou com mais de 10 minutos (pid reutilizado), é desfeito por quem o encontra.
+#   Espera até PRUMO_PENDENTES_TRINCO_ESPERA segundos (30 por omissão). Desistir é exit 4, stdout vazio e uma linha em stderr:
+#   nunca `0` itens, que quem chama leria como «não há pendentes».
 set -uo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pendentes-scan.sh"
@@ -69,6 +79,62 @@ SHA12="$(printf '%s' "$CWD" | shasum -a 256 | cut -c1-12)"
 LEDGER="$HOME/.prumo/pendentes/$NOME-$SHA12.md"
 
 if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
+
+TRINCO="$LEDGER.trinco"; TENHO_TRINCO=0
+# Só remove o trinco se ainda for o nosso (o pid lá dentro é o deste processo): um trinco quebrado por engano e recriado
+# por outro processo não pode ser apagado por nós à saída.
+liberta_trinco() {
+  if [ "$TENHO_TRINCO" = 1 ]; then
+    TENHO_TRINCO=0
+    [ "$(cat "$TRINCO/pid" 2>/dev/null)" != "$$" ] || rm -rf "$TRINCO"
+  fi
+}
+# Quebrar um trinco lê o dono SEM lhe tocar; só se o dono morreu (ou o trinco é velho demais para ser verdade) é que se
+# move para um nome único (mv sobre um nome que já não existe: só um dos concorrentes o apanha) e se apaga. Nunca se
+# devolve: devolver sobre um `$TRINCO` entretanto recriado aninhava-se lá dentro e deixava dois donos. Duas TOCTOU
+# aceites: o dono morrer entre a leitura e o mv move o trinco de um morto (o objectivo); se, nesse intervalo, outro processo
+# ganhar a quebra e o mkdir, o mv atrasado leva o trinco desse novo dono, que NÃO desiste nem dá por isso: perde a exclusão
+# sem o saber, e um terceiro pode tomar o trinco (dois donos). A janela é de microssegundos; o dano fica contido porque
+# o liberta_trinco só apaga o trinco se o pid lá dentro for o nosso.
+desfaz_trinco_velho() {
+  local velho="$TRINCO.velho.$$"
+  mv "$TRINCO" "$velho" 2>/dev/null && rm -rf "$velho"
+}
+pede_trinco() {
+  local espera="${PRUMO_PENDENTES_TRINCO_ESPERA:-30}" n=0 dono v
+  case "$espera" in ''|*[!0-9]*) espera=30 ;; esac
+  trap liberta_trinco EXIT
+  trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP
+  while :; do
+    if mkdir "$TRINCO" 2>/dev/null; then
+      TENHO_TRINCO=1; printf '%s\n' "$$" > "$TRINCO/pid"
+      for v in "$TRINCO".velho.*; do [ ! -e "$v" ] || rm -rf "$v"; done
+      return 0
+    fi
+    dono="$(cat "$TRINCO/pid" 2>/dev/null)"
+    if [ -n "$dono" ]; then
+      # Dono morto: quebra. Dono vivo: respeita-se, salvo se o trinco tem mais de 10 minutos (pid reutilizado por um
+      # processo alheio; sem este limite a captura pararia, em silêncio, enquanto esse processo vivesse). Um append
+      # legítimo que dure mais de 10 minutos perderia o trinco: está muito acima dos ~11 s medidos em 107 ids.
+      if ! kill -0 "$dono" 2>/dev/null || [ -n "$(find "$TRINCO" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
+        desfaz_trinco_velho
+      fi
+    elif [ -n "$(find "$TRINCO" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+      desfaz_trinco_velho
+    fi
+    n=$((n+1))
+    if [ "$n" -ge $((espera * 10)) ]; then
+      echo "pendentes-ledger: outro processo tem o trinco $TRINCO; nada foi escrito (exit 4)" >&2; exit 4
+    fi
+    sleep 0.1
+  done
+}
+# Os três tomam o trinco sempre, antes de qualquer `[ -f "$LEDGER" ]`: decidir «há ledger?» fora do trinco deixava um
+# append concorrente criá-lo entre essa verificação e a da linha `if [ ! -f ... ]` abaixo, e o merge/state --write
+# reescrevia sem exclusão. Sem ledger continua a ser exit 1 (sem concorrência o trinco é instantâneo).
+if [ "$CMD" = append ] || [ "$CMD" = merge ] || { [ "$CMD" = state ] && [ "$WRITE" = 1 ]; }; then
+  mkdir -p "$(dirname "$LEDGER")"; pede_trinco
+fi
 
 # read e merge: o ficheiro é tratado como bytes separados por \n e só as linhas de cabeçalho/metadados de um item
 # são decodificadas; o resto atravessa intacto.

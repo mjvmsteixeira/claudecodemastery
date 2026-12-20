@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.8.0 — 2026-12-20
+
+**`/prumo-pendentes` passa a alimentar-se sozinho (fase 5): um hook `SessionStart` varre as transcrições do projecto e regista os candidatos a pendente no ledger, sem ninguém o pedir.** Corre em segundo plano (`async`), por isso não atrasa o arranque da sessão: a primeira varredura de um projecto grande demora tempo de trabalho de fundo (11,91 s no corpus real deste projecto: 10 transcrições, 320 MB), as seguintes só leem o que é novo. Nunca falha a sessão: qualquer erro do hook sai 0.
+
+**A linha com as contagens vai para o contexto do agente e não é mostrada a quem usa.** É uma limitação da plataforma para hooks assíncronos: o texto chega ao agente, não ao terminal. Para ver o que o hook encontrou, corre `/prumo-pendentes`.
+
+**Desligar e limitar.** `PRUMO_PENDENTES_HOOK=0` desliga o hook por completo. `PRUMO_PENDENTES_HOOK_ORCAMENTO=<segundos>` limita o trabalho de fundo (120 por omissão; 0 não corre).
+
+**Duas sessões abertas ao mesmo tempo deixam de perder pendentes em silêncio.** O ledger escrevia sem exclusão: dois `append` em paralelo perdiam entre 2 e 6 itens em cada 20 (medido), e os dois processos reportavam sucesso. `append`, `merge` e `state --write` tomam agora um trinco (`<ledger>.trinco`, ao lado do ledger, dentro de `~/.prumo/pendentes/`). Quem não o obtém dentro de 30 s sai com o código 4 e stdout vazio, nunca com «0 itens»; o hook trata-o e volta a tentar na sessão seguinte. Um trinco cujo dono morreu é recuperado, e é libertado em todas as saídas, incluindo as recusas.
+
 ## v1.7.0 — 2026-12-20
 
 **`/prumo-pendentes --promote` (fase 4): um pendente deixa o ledger e passa para o registo do projecto, um assunto de cada vez e só com o teu sim ao texto final.** Até aqui a skill encontrava, verificava e relatava; agora pode escrever o que falta fazer no sítio onde o projecto já regista isso, e marcar o item `promovido` no ledger para que uma segunda corrida não o ofereça outra vez.
