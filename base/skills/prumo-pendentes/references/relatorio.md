@@ -12,7 +12,7 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 6. **Só humanos:** sem predicado possível e sem registo que o feche, ou `fechado` sem confiança alta.
 7. **Uma acção seguinte** concreta, executável em menos de dois minutos.
 
-Os `promovido` não entram em nenhum balde: já têm destino registado (`promocao.md`). Contam no `agora` da linha comparativa e em nenhum dos totais por estado do `pendentes-delta.sh`, que não os conhece; o relatório não os soma a «abertos» nem a «resolvidos».
+Os `promovido` não entram em nenhum balde: já têm destino registado (`promocao.md`). Contam em `promoveram` e `promovidos` da linha de `pendentes-delta.sh`, e uma corrida que só promoveu tem `mudou=1`. O relatório não os soma a «abertos» nem a «resolvidos».
 
 ## Comparação entre corridas
 

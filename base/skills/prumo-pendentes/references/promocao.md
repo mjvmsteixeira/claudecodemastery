@@ -33,7 +33,7 @@ A raiz pode não ser o `$CWD`: o destino desce até aos repositórios imediatame
 
 Num ficheiro versionado, um erro desfaz-se com `git checkout`. Num ficheiro fora do git, a escrita é irreversível. Não se recusa escrever num ficheiro não versionado (a decisão é de quem aprova); diz-se na pergunta, para não ser uma surpresa.
 
-A confirmação faz-se **pelo lançador** (`git ls-files --error-unmatch` e `git diff --quiet` são dois dos quatro subcomandos da allowlist) e **a partir da raiz do destino**: o lançador corre o `git` no directório onde é chamado e o `--project-root` só vale para scripts `*.sh`. Medido: de outro repositório, um caminho relativo igual dá o veredicto desse repositório. Por isso o `cd` à raiz e o caminho absoluto fazem parte do passo.
+A confirmação faz-se **pelo lançador** (`git ls-files --error-unmatch` e `git diff --quiet` são dois dos quatro subcomandos da allowlist) e **a partir da raiz do destino**: o lançador corre o `git` no directório onde é chamado e o `--project-root` só vale para scripts `*.sh`. Medido: de outro repositório, um caminho relativo igual dá o veredicto desse repositório. Por isso o `cd` à raiz e o caminho absoluto fazem parte do passo. **Não tirar o `cd` do bloco por parecer supérfluo:** sem ele a confirmação mede o repositório de quem chama e responde «versionado» sobre um ficheiro de outro repositório (medido: um `BACKLOG.md` não versionado em B deu `fechado` lançado do cwd de A, e `indeterminado` com `--project-root B`). O `--project-root` não é remédio.
 
 Em `decisoes` o destino é um directório e o que se escreve é uma entrada nova mais uma linha no índice: confirma-se o índice (`<directório>/README.md`). Sem índice, não há convenção a seguir: parar, como em `nenhum`.
 

@@ -17,7 +17,7 @@ tsv() { printf '%s\t%s\t—\t—\ttítulo\n' "$@"; }
 tsv p-000001 por-triar p-000002 aberto p-000003 aberto p-000004 resolvido p-000005 descartado p-000006 aberto > "$T/a"
 tsv p-000001 aberto p-000002 resolvido p-000003 caducado p-000004 aberto p-000005 aberto p-000006 aberto p-000007 por-triar > "$T/d"
 r="$(bash "$DELTA" "$T/a" "$T/d")"
-[ "$r" = "antes=6 agora=7 novos=1 novos_abertos=0 sairam=0 triados=1 regrediram=0 resolveram=1 caducaram=1 descartaram=0 reabriram=2 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
+[ "$r" = "antes=6 agora=7 novos=1 novos_abertos=0 sairam=0 triados=1 regrediram=0 resolveram=1 caducaram=1 descartaram=0 reabriram=2 promoveram=0 por_triar=1 abertos=4 resolvidos=1 caducados=1 descartados=0 promovidos=0 mudou=1" ] && ok "delta: novos, resolveram, caducaram, reabriram" || bad "delta: $r"
 r="$(bash "$DELTA" "$T/a" "$T/a")"
 case "$r" in *"novos=0 novos_abertos=0 sairam=0 triados=0 regrediram=0 resolveram=0 caducaram=0 descartaram=0 reabriram=0"*"mudou=0") ok "dois instantâneos iguais: mudou=0";; *) bad "iguais: $r";; esac
 tsv p-000001 aberto p-000002 aberto > "$T/c"; tsv p-000001 aberto > "$T/e"
@@ -110,6 +110,21 @@ printf '%s\testado\tdescartado\n' "$I3" | bash "$LEDGER" merge --cwd "$CW2" >/de
 [ "$rc" = 2 ] && grep -q '^- razão-anterior: fora do âmbito' "$L2" && [ "$(grep -c '^- prova-anterior: ' "$L2")" = 1 ] && grep -q '^- prova-anterior: teste novo' "$L2" && ok "descartado reaberto: razão movida, nova razão exigida" || bad "razão antiga satisfez a guarda (rc=$rc)"
 r="$(bash "$DELTA" "$T/r1" "$T/r2")"
 case "$r" in *"resolveram=0"*"reabriram=1"*"abertos=1"*"mudou=1") ok "delta conta reabriram=1";; *) bad "delta da reabertura: $r";; esac
+
+# promovido: o mesmo defeito do I1 da fase 3. Um estado que o delta não conhece faz o relatório dizer que nada mudou
+tsv p-000001 aberto p-000002 aberto > "$T/pa"
+tsv p-000001 promovido p-000002 aberto > "$T/pd"
+r="$(bash "$DELTA" "$T/pa" "$T/pd")"
+case "$r" in *"novos=0"*"sairam=0"*"resolveram=0"*"reabriram=0 promoveram=1"*"abertos=1"*"promovidos=1 mudou=1") ok "aberto -> promovido: promoveram=1, mudou=1";; *) bad "promoveram: $r";; esac
+tsv p-000001 promovido > "$T/pa"; tsv p-000001 promovido > "$T/pd"
+r="$(bash "$DELTA" "$T/pa" "$T/pd")"
+case "$r" in *"promoveram=0"*"promovidos=1 mudou=0") ok "promovido que continua promovido: promoveram=0, mudou=0";; *) bad "promovido parado: $r";; esac
+tsv p-000001 promovido > "$T/pa"; tsv p-000001 aberto > "$T/pd"
+r="$(bash "$DELTA" "$T/pa" "$T/pd")"
+case "$r" in *"promoveram=0"*"promovidos=0 mudou=0") ok "promovido -> aberto: não conta como promoveram";; *) bad "promovido reaberto: $r";; esac
+tsv p-000009 promovido > "$T/pd"; : > "$T/pa"
+r="$(bash "$DELTA" "$T/pa" "$T/pd")"
+case "$r" in *"novos=1"*"promoveram=1"*"mudou=1") ok "novo -> promovido conta em promoveram";; *) bad "novo promovido: $r";; esac
 
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "ledger real intocado" || bad "ledger real alterado"
 echo "$PASS ok, $FAIL falhas"
