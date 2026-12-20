@@ -39,7 +39,7 @@ projecto a alfa:rollover beta:backups
 hook "$CW" atual
 N="$(itens "$CW")"
 [ "$RC" = 0 ] && [ "$N" = 2 ] && ok "duas sessões fechadas: 2 itens no ledger, exit 0" || bad "captura: rc=$RC itens=$N err=$(cat "$T/err")"
-[ "$(cat "$T/out")" = "prumo: $N candidatos a pendente por triar — /prumo-pendentes" ] && ok "a linha diz a contagem certa" || bad "linha: '$(cat "$T/out")' (esperava $N)"
+[ "$(cat "$T/out")" = "prumo: $N candidatos novos a pendente por triar — /prumo-pendentes" ] && ok "a linha diz a contagem certa" || bad "linha: '$(cat "$T/out")' (esperava $N)"
 [ "$(wc -l < "$T/out" | tr -d ' ')" = 1 ] && ok "no máximo uma linha de saída" || bad "mais de uma linha"
 
 # Segunda invocação sem transcrições novas
@@ -51,7 +51,7 @@ grep -q '^<!-- estado-varredura' "$(LG path --cwd "$CW")" && ok "o estado da var
 # Transcrição nova entre invocações: só ela conta
 sessao gama "plano do dns"
 hook "$CW" atual
-[ "$RC" = 0 ] && [ "$(cat "$T/out")" = "prumo: 1 candidatos a pendente por triar — /prumo-pendentes" ] && [ "$(itens "$CW")" = 3 ] && ok "transcrição nova: só ela conta (1 candidato, 3 no ledger)" || bad "transcrição nova: '$(cat "$T/out")'"
+[ "$RC" = 0 ] && [ "$(cat "$T/out")" = "prumo: 1 candidatos novos a pendente por triar — /prumo-pendentes" ] && [ "$(itens "$CW")" = 3 ] && ok "transcrição nova: só ela conta (1 candidato, 3 no ledger)" || bad "transcrição nova: '$(cat "$T/out")'"
 
 # Sessão corrente: o id do payload é excluído
 projecto b alfa:rollover beta:backups
@@ -124,7 +124,7 @@ semfer() {  # semfer <dir> <nome…> — PATH do utilizador sem os executáveis 
 semfer "$T/sem-timeout" timeout gtimeout
 projecto k alfa:rollover beta:backups
 printf '{"session_id":"atual","cwd":"%s"}' "$CW" | PATH="$T/sem-timeout" "$BASH" "$HOOK" >"$T/out" 2>"$T/err"; RC=$?
-[ "$RC" = 0 ] && [ "$(itens "$CW")" = 2 ] && [ "$(cat "$T/out")" = "prumo: 2 candidatos a pendente por triar — /prumo-pendentes" ] && ok "sem timeout: o fallback perl captura" || bad "fallback perl: rc=$RC out='$(cat "$T/out")'"
+[ "$RC" = 0 ] && [ "$(itens "$CW")" = 2 ] && [ "$(cat "$T/out")" = "prumo: 2 candidatos novos a pendente por triar — /prumo-pendentes" ] && ok "sem timeout: o fallback perl captura" || bad "fallback perl: rc=$RC out='$(cat "$T/out")'"
 projecto l alfa:rollover
 printf '#!/usr/bin/env bash\nsleep 30\n' > "$FP/lib/pendentes-scan.sh"
 INI=$(date +%s)
@@ -135,6 +135,20 @@ projecto m alfa:rollover beta:backups
 printf '{"session_id":"atual","cwd":"%s"}' "$CW" | PATH="$T/sem-nada" "$BASH" "$HOOK" >"$T/out" 2>"$T/err"; RC=$?
 [ "$RC" = 0 ] && [ ! -s "$T/out" ] && [ "$(itens "$CW")" = 0 ] && ok "sem timeout nem perl: exit 0 e não varre" || bad "sem nada: rc=$RC itens=$(itens "$CW")"
 [ -s "$T/err" ] && ok "sem timeout nem perl: diz porquê em stderr" || bad "sem timeout nem perl: stderr vazio"
+
+# Projecto limpo (transcrições sem pendência nenhuma): a primeira corrida grava o estado, a segunda não volta a varrer
+projecto n
+printf '{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":"bom dia"}}\n{"type":"assistant","timestamp":"2026-12-01T10:00:00Z","message":{"content":[{"type":"text","text":"olá"}]}}\n' > "$PD/limpa.jsonl"; touch -t 202001010000 "$PD/limpa.jsonl"
+hook "$CW" atual
+L="$(LG path --cwd "$CW")"
+[ "$RC" = 0 ] && [ ! -s "$T/out" ] && [ "$(itens "$CW")" = 0 ] && ok "projecto limpo: sem itens e sem linha" || bad "projecto limpo: rc=$RC out='$(cat "$T/out")'"
+[ -n "$(LG state --cwd "$CW")" ] && grep -q '^limpa	' <(LG state --cwd "$CW") && ok "projecto limpo: a primeira corrida grava o estado da varredura (limpa tem linha)" || bad "projecto limpo: estado vazio depois da primeira corrida"
+cp "$L" "$T/ledger-1"
+hook "$CW" atual
+[ "$RC" = 0 ] && [ ! -s "$T/out" ] && cmp -s "$L" "$T/ledger-1" && ok "projecto limpo: a segunda corrida não altera nada" || bad "projecto limpo, segunda corrida: rc=$RC"
+# prova de que não volta a varrer: com o estado gravado, o scan não reprocessa a sessão (state-out vazio)
+"$BASH" "$BASE/lib/pendentes-scan.sh" --cwd "$CW" --exclude-session atual --state <(LG state --cwd "$CW") --state-out "$T/so" >/dev/null 2>&1
+[ ! -s "$T/so" ] && ok "projecto limpo: com o estado gravado o scan já não reprocessa a sessão" || bad "projecto limpo: o scan reprocessou (state-out não vazio)"
 
 # Payload ilegível: cai para o ambiente e não rebenta
 projecto j alfa:rollover beta:backups; touch -t 202001020000 "$PD/beta.jsonl"

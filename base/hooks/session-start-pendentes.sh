@@ -3,7 +3,7 @@
 #
 # Alimenta o ledger de pendentes sem ninguém se lembrar dele: varre as transcrições do projecto
 # (incrementalmente) e, se há candidatos novos, imprime UMA linha:
-#   prumo: N candidatos a pendente por triar — /prumo-pendentes
+#   prumo: N candidatos novos a pendente por triar — /prumo-pendentes
 # Nunca olha para a sessão em que corre (id do payload; sem ele, a transcrição mais recente da pasta),
 # não chama modelo e só escreve em ~/.prumo/pendentes/ (mais um tmp que apaga no fim).
 #
@@ -39,7 +39,7 @@ corpo() {
     > "$d/scan" 2>/dev/null || exit 0
   novos="$("$BASH" "$LIB/pendentes-ledger.sh" append --cwd "$cwd" < "$d/scan" 2>/dev/null)" || exit 0
   [ -s "$d/estado-novo" ] && { "$BASH" "$LIB/pendentes-ledger.sh" state --cwd "$cwd" --write < "$d/estado-novo" >/dev/null 2>&1 || true; }
-  case "$novos" in ''|*[!0-9]*|0) ;; *) echo "prumo: $novos candidatos a pendente por triar — /prumo-pendentes";; esac
+  case "$novos" in ''|*[!0-9]*|0) ;; *) echo "prumo: $novos candidatos novos a pendente por triar — /prumo-pendentes";; esac
   exit 0
 }
 

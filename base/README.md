@@ -42,10 +42,12 @@ Os três domínios são **independentes** mas **conscientes uns dos outros** —
 
 ## Captura automática de pendentes
 
-O hook `SessionStart` `hooks/session-start-pendentes.sh` alimenta o ledger de `/prumo-pendentes` sem ninguém se lembrar dele. Varre incrementalmente as transcrições do projecto, anexa os candidatos novos a `~/.prumo/pendentes/` como `por-triar` e, se houver novos, imprime uma linha: `prumo: N candidatos a pendente por triar — /prumo-pendentes`. A sessão em curso nunca é lida, não há chamada a modelo e nada é escrito fora de `~/.prumo/pendentes/`.
+O hook `SessionStart` `hooks/session-start-pendentes.sh` alimenta o ledger de `/prumo-pendentes` sem ninguém se lembrar dele. Varre incrementalmente as transcrições do projecto, anexa os candidatos novos a `~/.prumo/pendentes/` como `por-triar` e, se houver novos, imprime uma linha: `prumo: N candidatos novos a pendente por triar — /prumo-pendentes`. A sessão em curso nunca é lida, não há chamada a modelo e nada é escrito fora de `~/.prumo/pendentes/`.
 
 - **Custo:** orçamento de 2 s para tudo. Esgotá-lo, ou qualquer erro, sai em silêncio com exit 0; a sessão nunca fica à espera nem falha. Sem `jq`, ou sem `timeout`/`gtimeout` e `perl`, não varre e deixa uma linha em stderr a dizer porquê.
 - **Desligar:** `PRUMO_PENDENTES_HOOK=0` (por exemplo em `env` no `settings.json`).
+- **Orçamento:** `PRUMO_PENDENTES_HOOK_ORCAMENTO=<segundos>` (default `2`; `0` faz o hook sair sem varrer). Existe sobretudo para os testes.
+- **O N** é o número de candidatos novos desta corrida, não o total por triar no ledger.
 
 ---
 
