@@ -78,15 +78,37 @@ LGF="$(LG path --cwd "$CW")"
 cp "$LGF" "$T/antes-falha"
 sed -e 's/^ID_ASSUNTO=.*/ID_ASSUNTO="p-ffffff"/' -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B9"/' "$T/marcar.sh" > "$T/marcar3.sh"
 SAI="$(CWD="$CW" bash "$T/marcar3.sh" 2>"$T/err3")"; rc=$?
-[ "$rc" != 0 ] && [ -s "$T/err3" ] && [ "$SAI" != 0 ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo com id inexistente pára com exit != 0 e mensagem, sem '0' de sucesso (rc=$rc)" || bad "marcar com grupo falhado: rc=$rc saída='$SAI'"
+[ "$rc" != 0 ] && grep -q 'o grupo falhou' "$T/err3" && ! grep -q 'nenhum membro aberto' "$T/err3" && [ "$SAI" != 0 ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo com id inexistente pára com exit != 0 e mensagem, sem '0' de sucesso (rc=$rc)" || bad "marcar com grupo falhado: rc=$rc saída='$SAI'"
 # Um grupo sem nenhum membro aberto também pára (já tudo promovido pela corrida anterior)
 CWD="$CW" bash "$T/marcar2.sh" >/dev/null 2>"$T/err4"; rc=$?
-[ "$rc" != 0 ] && [ -s "$T/err4" ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo sem membros abertos pára com mensagem em vez de marcar 0" || bad "marcar sem abertos: rc=$rc"
+[ "$rc" != 0 ] && grep -q 'nenhum membro aberto' "$T/err4" && ! grep -q 'o grupo falhou' "$T/err4" && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo sem membros abertos pára com mensagem em vez de marcar 0" || bad "marcar sem abertos: rc=$rc"
 # Caminho feliz: imprime o número que o merge confirmou
 printf 'e\t2026-07-05\tuser\t%s\n' "$(b64 "Falta decidir E")" | LG append --cwd "$CW" >/dev/null
 IE="$(LG read --cwd "$CW" | cut -f1 | tail -1)"; printf '%s\testado\taberto\n' "$IE" | LG merge --cwd "$CW" >/dev/null
 sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IE\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B2"/' "$T/marcar.sh" > "$T/marcar5.sh"
 [ "$(CWD="$CW" bash "$T/marcar5.sh" 2>/dev/null)" = "marcados: 1" ] && [ "$(est "$IE")" = promovido ] && ok "marcar: um item aberto, o merge confirma 1 e o bloco di-lo" || bad "marcar feliz: $(est "$IE")"
+
+# Stub do ledger: delega tudo no real excepto o merge, que consome o stdin e imprime/sai como mandado
+SR="$T/stubroot"; mkdir -p "$SR/lib"
+cat > "$SR/lib/pendentes-ledger.sh" <<STUB
+#!/usr/bin/env bash
+if [ "\$1" = merge ]; then cat >/dev/null; echo "\${STUB_N:-0}"; exit "\${STUB_RC:-0}"; fi
+exec bash "$BASE/lib/pendentes-ledger.sh" "\$@"
+STUB
+printf 'f\t2026-07-06\tuser\t%s\ng\t2026-07-07\tuser\t%s\n' "$(b64 "Falta decidir F")" "$(b64 "Falta decidir G")" | LG append --cwd "$CW" >/dev/null
+set -- $(LG read --cwd "$CW" | cut -f1 | tail -2); IF=$1; IG=$2
+printf '%s\testado\taberto\n%s\testado\taberto\n%s\tgrupo\t%s\n' "$IF" "$IG" "$IG" "$IF" | LG merge --cwd "$CW" >/dev/null
+sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IF\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B3"/' "$T/marcar.sh" > "$T/marcar6.sh"
+cp "$LGF" "$T/antes-stub"
+# divergência: 2 abertos, o merge diz 1
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=1 CWD="$CW" bash "$T/marcar6.sh" 2>"$T/err6")"; rc=$?
+[ "$rc" = 1 ] && grep -q 'o merge alterou 1 itens e eram esperados 2' "$T/err6" && ! grep -q '^marcados' <<<"$SAI" && ok "marcar: o número do merge diverge do contado: pára com rc=1 e a mensagem da divergência" || bad "divergência: rc=$rc err='$(cat "$T/err6")' saída='$SAI'"
+# merge falhado: rc=3 com número certo na saída; a mensagem diz que o texto está escrito e o item aberto
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 STUB_RC=3 CWD="$CW" bash "$T/marcar6.sh" 2>"$T/err7")"; rc=$?
+[ "$rc" = 1 ] && grep -q 'o merge falhou: o texto está escrito e o item continua aberto' "$T/err7" && ! grep -q 'o merge alterou' "$T/err7" && ! grep -q '^marcados' <<<"$SAI" && cmp -s "$LGF" "$T/antes-stub" && ok "marcar: merge com rc=3 pára com a mensagem do texto já escrito (mesmo com o número certo)" || bad "merge falhado: rc=$rc err='$(cat "$T/err7")'"
+# controlo: o stub com o número certo e rc=0 passa
+SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 CWD="$CW" bash "$T/marcar6.sh" 2>/dev/null)"; rc=$?
+[ "$rc" = 0 ] && [ "$SAI" = "marcados: 2" ] && ok "marcar: controlo do stub, número certo e rc=0: marcados: 2" || bad "controlo do stub: rc=$rc '$SAI'"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
