@@ -14,7 +14,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento
 
 **O texto escreve-se de raiz, nunca a partir do excerto,** porque o bloco da transcrição pode trazer um segredo colado no chat. `Edit` e `Write` ficam fora de `allowed-tools`, mas isso concede e não restringe: sob `auto`, `acceptEdits`, bypass ou uma regra `allow`, a escrita não pede nada, e o teu sim ao texto final é a única confirmação que existe sempre. A promoção nunca escreve pelo `Bash`, que está pré-aprovado.
 
-761 asserções (ledger 156, varredura 79, lançador 267, comparação 36, destino 189, promoção 34), nos dois interpretadores.
+**A confirmação de «está versionado» corre no bash 3.2 do macOS.** O bloco vivia dentro de `$( … )` com padrões de `case` sem parêntese à esquerda; o 3.2 fechava a substituição no primeiro `)` e devolvia o texto literal do bloco como estado, que a guarda de «vazio» não apanhava. Os padrões levam agora `(`, e o harness corre o bloco no mesmo bash que a suite (antes usava o do PATH e escondia o defeito); uma asserção fixa essa igualdade.
+
+**Um destino que é um directório confirma o `README.md`, qualquer que seja o tipo.** Um `declarado` para `docs/decisions` confirmava o directório, e `git ls-files` dá «versionado» se um só ficheiro dele o estiver, mesmo sem o índice que a promoção vai escrever. A pergunta «isto é mesmo uma decisão?» e o escape `--todos` seguem a mesma noção.
+
+768 asserções (ledger 156, varredura 79, lançador 267, comparação 36, destino 189, promoção 41), nos dois interpretadores.
 
 ## v1.6.0 — 2026-12-19
 

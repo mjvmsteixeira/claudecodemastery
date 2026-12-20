@@ -67,6 +67,10 @@ E="$T/semcommits"; mkdir -p "$E"; (cd "$E" && git init -q && echo a > a.md && gi
 # (c) decisoes: o directório tem ficheiros versionados mas o índice não existe
 D="$T/dec"; mkdir -p "$D/docs/decisions"; (cd "$D" && git init -q && git config user.email t@t.t && git config user.name t && echo d > docs/decisions/2026-01-01-x.md && git add docs && git commit -qm d)
 [ "$(estado decisoes "$D/docs/decisions" "$D")" = nao-versionado ] && ok "decisoes com o directório versionado e sem índice: nao-versionado (confirma-se o índice)" || bad "decisoes sem /README.md: $(estado decisoes "$D/docs/decisions" "$D")"
+# (d) declarado para o mesmo directório: o índice não está versionado mas outro ficheiro sim, confirma-se o índice
+(cd "$D" && git rm -q --cached docs/decisions/README.md 2>/dev/null; echo i > docs/decisions/README.md; git add docs/decisions/2026-01-01-x.md)
+[ "$(estado declarado "$D/docs/decisions" "$D")" = nao-versionado ] && ok "declarado para um directório de decisões, índice por versionar e outro ficheiro versionado: nao-versionado" || bad "declarado para directório: $(estado declarado "$D/docs/decisions" "$D")"
+[ "$(estado backlog "$D/docs/decisions/2026-01-01-x.md" "$D")" = versionado ] && ok "um ficheiro (não directório) continua a confirmar-se a si próprio" || bad "ficheiro dentro do directório: $(estado backlog "$D/docs/decisions/2026-01-01-x.md" "$D")"
 
 # O bloco `# --- marcar`: só os membros `aberto` de um grupo passam a promovido; o resolvido e o descartado mantêm o veredicto
 awk '/^```bash$/ { getline l; if (l == "# --- marcar") { dentro=1; next } } dentro && /^```$/ { exit } dentro { print }' "$DOC" > "$T/marcar.sh"
@@ -132,7 +136,7 @@ CMD="$BASE/commands/prumo-pendentes.md"; SK="$BASE/skills/prumo-pendentes/SKILL.
 ! grep -rq 'por isso cada escrita por elas passa\|pede a permissão do Claude Code, além' "$CMD" "$SK" && grep -q 'concede, não restringe' "$CMD" && grep -q 'concede, não restringe' "$SK" && ! grep -rq 'única confirmação que existe sempre' "$CMD" "$SK" && grep -q 'regra da skill, não barreira do sistema: nada a obriga em `auto`' "$CMD" && grep -q 'regra da skill, não barreira do sistema: nada a obriga em `auto`' "$SK" && ok "command e SKILL nomeiam a condição do Edit/Write em vez de prometerem o pedido" || bad "promessa do pedido de permissão"
 
 # O directório de decisões que chega por `declarado` (o caso deste repositório) também recebe a pergunta e o escape
-grep -q 'qualquer outro cujo caminho seja um directório de registo de decisões' "$DOC" && ! grep -q 'linha seguinte à de `decisoes`' "$DOC" && ok "promocao.md passo 3: a pergunta vale para um directório de decisões chegado por declarado" || bad "passo 3 só cobre o tipo decisoes"
+grep -q 'qualquer outro cujo caminho seja um directório (um `declarado`' "$DOC" && ! grep -q 'linha seguinte à de `decisoes`' "$DOC" && ok "promocao.md passo 3: a pergunta vale para um directório de decisões chegado por declarado" || bad "passo 3 só cobre o tipo decisoes"
 
 # As condições concretas em que Edit/Write não pedem nada, e sob que permissões, ficam nomeadas
 for F in "$CMD" "$SK"; do
