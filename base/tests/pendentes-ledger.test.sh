@@ -374,7 +374,7 @@ s=open(sys.argv[1],encoding="utf-8").read()
 i=s.index('    if campo == "predicado" and valor:'); j=s.index("    pedido.setdefault")
 open(sys.argv[2],"w",encoding="utf-8").write(s[:i]+s[j:])
 PY
-printf '%s\tpredicado\tmeaning=open-on-success; cmd=test -e x; touch /tmp/MARCADOR\n' "$IP" | bash "$MUT/pendentes-ledger.sh" merge --cwd "$CWD10" >/dev/null 2>&1
+printf '%s\tpredicado\tmeaning=open-on-success; cmd=test -e x; touch /tmp/MARCADOR\n' "$IP" | "$BASH" "$MUT/pendentes-ledger.sh" merge --cwd "$CWD10" >/dev/null 2>&1
 grep -q 'touch /tmp/MARCADOR' "$L10" && ok "mutante sem a validação grava o predicado perigoso (a asserção depende do código novo)" || bad "o mutante não prova nada"
 
 # I1: o cabeçalho de um ledger existente é reparado, só essa linha
@@ -529,8 +529,9 @@ sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- razão-anterior: triada �
 # com os dois a reportar sucesso, não duplicados). Total no ficheiro = itens iniciais + soma do que cada append reportou.
 tsv_n() { local pre="$1" i; for i in 1 2 3 4 5 6 7 8 9 10; do printf '%s%s\t2026-11-01\tuser\t%s\n' "$pre" "$i" "$(b64 "Falta decidir $pre item $i")"; done; }
 nitens() { run read --cwd "$1" 2>/dev/null | wc -l | tr -d ' '; }
-# Cada corrida parte de um ledger de formato antigo (frase antiga no cabeçalho): é aí que o append reescreve o
-# ficheiro inteiro com os.replace, e um append concorrente escreve no inode velho e perde-se por inteiro.
+# O append concorrente perde itens em qualquer formato do ledger: lê-o para saber que ids já lá estão e só depois anexa.
+# Cada corrida parte, ainda assim, de um ledger de formato antigo (frase antiga no cabeçalho): exercita também a
+# reescrita total do cabeçalho com os.replace, o caminho em que se perde um ficheiro inteiro em vez de alguns itens.
 semeia_antigo() {
   printf 'c0\t2026-10-01\tuser\t%s\n' "$(b64 "Falta decidir o item semente")" | run append --cwd "$1" >/dev/null
   python3 -I - "$(run path --cwd "$1")" <<'PY'
