@@ -7,6 +7,7 @@
 #       pendentes-ledger.sh merge  --cwd <dir>   (stdin: TSV id · campo · valor; stdout: itens alterados)
 #       pendentes-ledger.sh state  --cwd <dir>   (stdout: TSV sessao · n_mensagens · bytes · hash · filtro)
 #       pendentes-ledger.sh state  --cwd <dir> --write   (stdin: o mesmo TSV; funde sobre o estado existente)
+#       pendentes-ledger.sh grupo  --cwd <dir> --id <id> (stdout: um grupo de blocos, a cabeça primeiro)
 # Ledger: ~/.prumo/pendentes/<basename>-<sha12>.md, sha12 = 12 primeiros hex do sha256 do caminho
 #   absoluto do projecto. Identidade é o caminho, nunca o nome da pasta. Fora de qualquer repo.
 # append: anexa os blocos cujo id (p- + 6 primeiros caracteres de bloco_chave, a função do scan)
@@ -19,13 +20,17 @@
 # read: um item malformado é avisado em stderr e saltado; os bons saem na mesma. Só lê o cabeçalho e a linha
 #   de metadados; o corpo citado nunca é partido por separadores.
 # merge: altera só os campos nomeados dos itens nomeados; o resto do ficheiro fica byte a byte igual.
-#   Campos: estado classe confiança (na linha de metadados) e prova razão prazo porquê predicado (linha `- campo: valor`
-#   própria; valor vazio apaga a linha). O `predicado` tem de ser `meaning=<open-on-success|open-on-failure>; cmd=<comando>`
+#   Campos: estado classe confiança (na linha de metadados) e prova razão prazo porquê predicado destino assunto grupo
+#   (linha `- campo: valor` própria; valor vazio apaga a linha). O `predicado` tem de ser `meaning=<open-on-success|open-on-failure>; cmd=<comando>`
 #   e o `cmd=` não pode ter `; & | > < ` $` nem token a começar por `~` (as recusas do lançador): a skill manda corrê-lo na
-#   linha de comando, e é o merge, não a prosa, que garante que o texto não é interpretado pelo shell. Estados: por-triar aberto resolvido descartado caducado (`indeterminado` é do relatório,
-#   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão` e `caducado` exige `prazo`, no item ou no mesmo lote.
+#   linha de comando, e é o merge, não a prosa, que garante que o texto não é interpretado pelo shell. Estados: por-triar aberto resolvido descartado caducado promovido (`indeterminado` é do relatório,
+#   não do ledger). `resolvido` exige `prova` e `descartado` exige `razão` e `caducado` exige `prazo` e `promovido` exige `destino` (para onde foi escrito), no item ou no mesmo lote.
+#   Agrupamento: o `assunto` (uma frase) vive na cabeça do grupo; cada membro tem `grupo: <id da cabeça>`. A cabeça tem de existir,
+#   não pode ser o próprio item nem membro de outro grupo (sem cadeias). A origem não se grava: lê-se das linhas `- origem:` dos membros.
 #   Tudo é validado antes de escrever: uma recusa (exit 2) não toca no ficheiro. Antes de reescrever fica uma cópia em
-#   <ledger>.anterior. resolvido/descartado -> aberto ganha `- reaberto: <data>`. Sem alterações: não reescreve.
+#   <ledger>.anterior. resolvido/descartado/promovido -> aberto ganha `- reaberto: <data>` e a prova, razão ou destino passa a `-anterior`. Sem alterações: não reescreve.
+# grupo: TSV id · papel (cabeça|membro) · estado · assunto · destino · origem; `—` onde não há valor. `--id` pode ser a cabeça
+#   ou um membro; um item sem grupo é o seu próprio grupo. Id inexistente: exit 2. Sem ledger: exit 1.
 # state: o estado da varredura incremental, num bloco `<!-- estado-varredura` ... `-->` no fim do ficheiro (fora
 #   de qualquer item que o `read` ou o `merge` interpretem; o `merge` preserva-o por estar no intervalo do último item).
 #   Uma linha por sessão: id · n mensagens processadas · bytes do prefixo processado · sha256 desse prefixo · impressão
@@ -37,18 +42,21 @@ set -uo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pendentes-scan.sh"
 
-uso() { echo "uso: pendentes-ledger.sh {path|append|read|merge|state} --cwd <dir> [--write]" >&2; exit 2; }
+uso() { echo "uso: pendentes-ledger.sh {path|append|read|merge|state|grupo} --cwd <dir> [--write] [--id <id>]" >&2; exit 2; }
 [ $# -ge 1 ] || uso
 CMD="$1"; shift
-CWD="" WRITE=0
+CWD="" WRITE=0 ID=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --cwd) [ $# -ge 2 ] || uso; CWD="$2"; shift 2 ;;
     --write) WRITE=1; shift ;;
+    --id) [ $# -ge 2 ] || uso; ID="$2"; shift 2 ;;
     *) uso ;;
   esac
 done
-case "$CMD" in path|append|read|merge|state) ;; *) uso ;; esac
+case "$CMD" in path|append|read|merge|state|grupo) ;; *) uso ;; esac
+[ -z "$ID" ] || [ "$CMD" = grupo ] || uso
+[ "$CMD" != grupo ] || [ -n "$ID" ] || uso
 [ "$WRITE" = 0 ] || [ "$CMD" = state ] || uso
 [ -n "$CWD" ] || uso
 command -v python3 >/dev/null 2>&1 || { echo "pendentes-ledger: python3 não encontrado no PATH" >&2; exit 3; }
@@ -67,9 +75,9 @@ if [ "$CMD" = path ]; then printf '%s\n' "$LEDGER"; exit 0; fi
 IFS= read -r -d '' PY_LEDGER <<'PYEOF'
 import sys, re, os, shutil, unicodedata, datetime
 modo, ledger = sys.argv[1], os.path.realpath(sys.argv[2])
-ESTADOS = ("por-triar", "aberto", "resolvido", "descartado", "caducado")
+ESTADOS = ("por-triar", "aberto", "resolvido", "descartado", "caducado", "promovido")
 INLINE = ("estado", "classe", "confiança")
-EXTRA = ("prova", "razão", "prazo", "porquê", "predicado", "prova-anterior", "razão-anterior")
+EXTRA = ("prova", "razão", "prazo", "porquê", "predicado", "prova-anterior", "razão-anterior", "destino", "destino-anterior", "assunto", "grupo")
 CONF = ("alta", "média", "baixa", "—")
 CAB = re.compile(rb"^### (p-[0-9a-f]{6}) \xc2\xb7 ")
 INI = re.compile(rb"^### p-[0-9a-f]{6}(?: |$)")
@@ -192,6 +200,42 @@ if modo == "read":
             print("pendentes-ledger: cabeçalho que não é item na linha %d: ignorado" % (n + 1), file=sys.stderr)
     sys.exit(0)
 
+def extra_de(item, k, campo):
+    """valor da linha `- campo: valor` entre os metadados e `- bloco:`, ou None."""
+    rot = enc("- %s: " % campo)
+    for x in range(k + 1, len(item)):
+        if item[x].startswith(b"- bloco:"): break
+        if item[x].startswith(rot): return dec(item[x][len(rot):])
+    return None
+
+if modo == "grupo":
+    alvo = sys.argv[3]
+    todos = {}
+    for i, j in itens(linhas):
+        m = CAB.match(linhas[i]); k = meta(linhas, i, j)
+        if not m or k is None: continue
+        todos.setdefault(dec(m.group(1)), []).append(linhas[i:j])
+    if alvo not in todos or len(todos[alvo]) != 1:
+        print("pendentes-ledger: grupo: id %s não existe (ou aparece mais de uma vez) no ledger" % alvo, file=sys.stderr); sys.exit(2)
+    def cada(id_):
+        item = todos[id_][0]; k = meta(item, 0, len(item))
+        return item, k
+    item, k = cada(alvo)
+    cabeca = extra_de(item, k, "grupo") or alvo
+    if cabeca not in todos or len(todos[cabeca]) != 1:
+        print("pendentes-ledger: grupo: a cabeça %s de %s não existe no ledger" % (cabeca, alvo), file=sys.stderr); sys.exit(2)
+    membros = [cabeca]
+    for id_ in todos:
+        if id_ == cabeca or len(todos[id_]) != 1: continue
+        it, kk = cada(id_)
+        if extra_de(it, kk, "grupo") == cabeca: membros.append(id_)
+    for id_ in membros:
+        it, kk = cada(id_)
+        f = campos(dec(it[kk]))
+        v = lambda c: (extra_de(it, kk, c) or "").replace("\t", " ") or "—"
+        print("\t".join([id_, "cabeça" if id_ == cabeca else "membro", f.get("estado", "—"), v("assunto"), v("destino"), v("origem")]))
+    sys.exit(0)
+
 # ---- merge
 def recusa(msg):
     print("pendentes-ledger: merge recusado: " + msg + " (nada foi escrito)", file=sys.stderr); sys.exit(2)
@@ -211,6 +255,8 @@ for n, l in enumerate(sys.stdin.read().split("\n"), 1):
         if valor == "indeterminado": recusa("%s: `indeterminado` é resultado de uma corrida, não estado do ledger" % id_)
         if valor not in ESTADOS: recusa("%s: estado inválido '%s'" % (id_, valor))
     if campo == "confiança" and valor not in CONF: recusa("%s: confiança inválida '%s'" % (id_, valor))
+    if campo == "grupo" and valor and not re.fullmatch(r"p-[0-9a-f]{6}", valor):
+        recusa("linha %d: grupo de %s tem de ser o id `p-xxxxxx` da cabeça do grupo (ou vazio para sair do grupo)" % (n, id_))
     if campo == "predicado" and valor:
         m = re.fullmatch(r"meaning=(?:open-on-success|open-on-failure); cmd=(\S.*)", valor)
         if not m: recusa("linha %d: predicado de %s não tem a forma `meaning=<open-on-success|open-on-failure>; cmd=<comando>`" % (n, id_))
@@ -225,6 +271,25 @@ for i, j in itens(linhas):
     m = CAB.match(linhas[i])
     if m: pos.setdefault(dec(m.group(1)), []).append((i, j))
 hoje = datetime.date.today().isoformat()
+# grupo: a cabeça existe, não é o próprio item e não é, ela mesma, membro de outro grupo (sem cadeias).
+grupo_final = {}
+for id_, ps in pos.items():
+    if len(ps) != 1: continue
+    i, j = ps[0]; k = meta(linhas, i, j)
+    if k is None: continue
+    g = extra_de(linhas[i:j], k - i, "grupo")
+    if g: grupo_final[id_] = g
+for id_, ch in pedido.items():
+    if "grupo" in ch:
+        if ch["grupo"]: grupo_final[id_] = ch["grupo"]
+        else: grupo_final.pop(id_, None)
+for id_, ch in pedido.items():
+    g = ch.get("grupo")
+    if not g: continue
+    if g == id_: recusa("%s: grupo aponta para o próprio item" % id_)
+    if g not in pos: recusa("%s: a cabeça do grupo %s não existe no ledger" % (id_, g))
+for id_, g in grupo_final.items():
+    if g in grupo_final and (id_ in pedido or g in pedido): recusa("%s: a cabeça %s é membro do grupo %s; os grupos não encadeiam" % (id_, g, grupo_final[g]))
 subst = {}    # inicio -> (fim, novas linhas)
 for id_, ch in pedido.items():
     if id_ not in pos: recusa("id %s não existe no ledger" % id_)
@@ -245,11 +310,12 @@ for id_, ch in pedido.items():
             segs.append(campo + ": " + ch[campo])
     item[k] = enc(" · ".join(segs))
     extra = dict((c, v) for c, v in ch.items() if c in EXTRA)
-    if ch.get("estado") == "aberto" and antes in ("resolvido", "descartado"):
+    reabre = ch.get("estado") == "aberto" and antes in ("resolvido", "descartado", "promovido")
+    if reabre:
         extra["reaberto"] = hoje
     b = next((x for x in range(k + 1, len(item)) if item[x].startswith(b"- bloco:")), k + 1)
-    if ch.get("estado") == "aberto" and antes in ("resolvido", "descartado"):
-        for velho, novo in (("prova", "prova-anterior"), ("razão", "razão-anterior")):
+    if reabre:
+        for velho, novo in (("prova", "prova-anterior"), ("razão", "razão-anterior"), ("destino", "destino-anterior")):
             rv, rn = enc("- %s: " % velho), enc("- %s: " % novo)
             if any(item[x].startswith(rv) for x in range(k + 1, b)):
                 for x in range(b - 1, k, -1):
@@ -270,6 +336,7 @@ for id_, ch in pedido.items():
     if f.get("estado") == "resolvido" and not tem("prova"): recusa("%s: `resolvido` sem `prova` registada; escreve-a numa linha `- prova: <texto>` no item, ou envia-a no mesmo lote (id<TAB>prova<TAB>texto)" % id_)
     if f.get("estado") == "descartado" and not tem("razão"): recusa("%s: `descartado` sem `razão` registada; escreve-a numa linha `- razão: <texto>` no item (prosa solta não conta), ou envia-a no mesmo lote (id<TAB>razão<TAB>texto)" % id_)
     if f.get("estado") == "caducado" and not tem("prazo"): recusa("%s: `caducado` sem `prazo` registado; escreve-o numa linha `- prazo: <data>` no item (prosa solta não conta), ou envia-o no mesmo lote (id<TAB>prazo<TAB>data)" % id_)
+    if f.get("estado") == "promovido" and not tem("destino"): recusa("%s: `promovido` sem `destino` registado; escreve-o numa linha `- destino: <ficheiro e entrada>` no item (prosa solta não conta), ou envia-o no mesmo lote (id<TAB>destino<TAB>texto)" % id_)
     if item != linhas[i:j]: subst[i] = (j, item)
 
 if not subst:
@@ -288,13 +355,13 @@ os.replace(tmp, ledger)
 print(len(subst))
 PYEOF
 
-if [ "$CMD" = read ] || [ "$CMD" = merge ] || [ "$CMD" = state ]; then
+if [ "$CMD" = read ] || [ "$CMD" = merge ] || [ "$CMD" = state ] || [ "$CMD" = grupo ]; then
   MODO="$CMD"; [ "$WRITE" = 1 ] && MODO=state-write
   if [ ! -f "$LEDGER" ]; then
     if [ "$CMD" = read ] || [ "$MODO" = state ]; then echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 0; fi
     echo "pendentes-ledger: sem ledger em $LEDGER" >&2; exit 1
   fi
-  python3 -I -c "$PY_LEDGER" "$MODO" "$LEDGER"
+  python3 -I -c "$PY_LEDGER" "$MODO" "$LEDGER" "$ID"
   exit $?
 fi
 
@@ -314,7 +381,7 @@ mkdir -p "$(dirname "$LEDGER")"
 if [ ! -e "$LEDGER" ]; then
   {
     printf '# Pendentes — %s\n\n' "$CWD"
-    printf '> Mudar o campo `estado` à mão é respeitado (incluindo `descartado`, com a razão numa linha `- razão: <texto>` no item; a prova de `resolvido` vai em `- prova: <texto>`).\n'
+    printf '> Mudar o campo `estado` à mão é respeitado (incluindo `descartado`, com a razão numa linha `- razão: <texto>` no item; a prova de `resolvido` vai em `- prova: <texto>`; o destino de `promovido` vai em `- destino: <texto>`).\n'
     printf '> Apagar um bloco não o recupera: a varredura incremental já viu essa sessão. Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro.\n\n'
   } > "$LEDGER"
 fi

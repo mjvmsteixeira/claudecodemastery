@@ -12,6 +12,8 @@ Como o resultado da triagem é apresentado a quem lê. A origem dos veredictos, 
 6. **Só humanos:** sem predicado possível e sem registo que o feche, ou `fechado` sem confiança alta.
 7. **Uma acção seguinte** concreta, executável em menos de dois minutos.
 
+Os `promovido` não entram em nenhum balde: já têm destino registado (`promocao.md`). Contam no `agora` da linha comparativa e em nenhum dos totais por estado do `pendentes-delta.sh`, que não os conhece; o relatório não os soma a «abertos» nem a «resolvidos».
+
 ## Comparação entre corridas
 
 A triagem fica gravada no ledger (`SKILL.md`, passo 8), por isso há com que comparar. Os números saem de `pendentes-delta.sh`, que compara o `read` do ledger **antes** da varredura com o `read` **depois** de a triagem ser gravada. Nada se escreve de memória: um número que o `pendentes-delta.sh` não imprimiu não entra no relatório.

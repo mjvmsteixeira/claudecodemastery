@@ -413,6 +413,57 @@ printf 'm1\t2026-07-01\tuser\t%s\n' "$(b64 "Falta decidir K")" | run append --cw
 printf '### p-abcdef · sem metadados\n- origem: x\n\n' >> "$(run path --cwd "$CWD12")"
 run read --cwd "$CWD12" 2>&1 >/dev/null | grep -c 'item malformado' | grep -qx 1 && ok "read: um item malformado dá exactamente uma linha 'item malformado' em stderr (é o que a skill conta)" || bad "aviso de malformado"
 
+# ---- promovido, destino e agrupamento (fase 4)
+CWD9="$T/promo"; mkdir -p "$CWD9"
+printf 'q1\t2026-07-01\tuser\t%s\nq2\t2026-08-02\tassistant\t%s\nq3\t2026-09-03\tuser\t%s\nq4\t2026-09-04\tuser\t%s\n' "$(b64 "Falta rodar o token do vault-init")" "$(b64 "Ainda por fazer: o token do vault-init no histórico")" "$(b64 "Falta decidir o DNS")" "$(b64 "Falta decidir os backups")" | run append --cwd "$CWD9" >/dev/null
+L9="$(run path --cwd "$CWD9")"
+Q1="$(grep '^### p-' "$L9" | sed -n 1p | cut -c5-12)"; Q2="$(grep '^### p-' "$L9" | sed -n 2p | cut -c5-12)"; Q3="$(grep '^### p-' "$L9" | sed -n 3p | cut -c5-12)"; Q4="$(grep '^### p-' "$L9" | sed -n 4p | cut -c5-12)"
+sed '/^### /,$d' "$L9" | grep -q 'o destino de `promovido` vai em `- destino: <texto>`' && ok "cabeçalho de um ledger novo diz onde vai o destino de promovido" || bad "cabeçalho sem promovido"
+cp "$L9" "$T/q.pre"
+printf '%s\testado\tpromovido\n' "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>"$T/q1e"; rc=$?
+[ "$rc" = 2 ] && cmp -s "$L9" "$T/q.pre" && [ ! -e "$L9.anterior" ] && grep -q 'destino' "$T/q1e" && ok "promovido sem destino: recusado (exit 2), ficheiro intacto, nada escrito" || bad "promovido sem destino (rc=$rc)"
+grep -q -- '- destino: <ficheiro e entrada>' "$T/q1e" && ok "mensagem de recusa diz onde escrever o destino" || bad "mensagem do destino"
+printf '%s\testado\tpromovido\n%s\tdestino\t   \n' "$Q1" "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$L9" "$T/q.pre" && ok "promovido com destino em branco: recusado" || bad "destino em branco (rc=$rc)"
+printf '%s\tdestino\tBACKLOG.md · B14\n' "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>&1; printf '%s\testado\tpromovido\n' "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "promovido com destino já gravado no item: passa" || bad "destino já gravado (rc=$rc)"
+printf '%s\tdestino\t\n' "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && grep -q '^- destino: BACKLOG.md · B14$' "$L9" && ok "apagar o destino de um promovido: recusado" || bad "destino apagado (rc=$rc)"
+n="$(printf '%s\testado\tpromovido\n%s\tdestino\tdocs/decisions/README.md · 2026-12-19-dns\n' "$Q3" "$Q3" | run merge --cwd "$CWD9")"
+[ "$n" = 1 ] && [ "$(run read --cwd "$CWD9" | awk -F'\t' -v i="$Q3" '$1==i{print $2}')" = promovido ] && grep -q '^- destino: docs/decisions/README.md · 2026-12-19-dns$' "$L9" && ok "promovido com destino no mesmo lote: passa, linha '- destino:' gravada, read mostra promovido" || bad "promovido no mesmo lote (n=$n)"
+printf '%s\testado\tpromovido\n%s\tdestino\tx\n' "$Q2" "$Q2" | PATH="$PATH" run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "promovido é um estado válido do ledger" || bad "estado promovido recusado"
+# Reabertura de um promovido: o destino antigo passa a destino-anterior e já não satisfaz a guarda
+printf '%s\testado\taberto\n' "$Q2" | run merge --cwd "$CWD9" >/dev/null
+grep -A6 "^### $Q2" "$L9" | grep -q '^- destino-anterior: x$' && ! grep -A6 "^### $Q2" "$L9" | grep -q '^- destino: x$' && grep -A6 "^### $Q2" "$L9" | grep -q "^- reaberto: $(date +%F)\$" && ok "promovido -> aberto: ganha reaberto, o destino passa a destino-anterior" || bad "reabertura de promovido"
+printf '%s\testado\tpromovido\n' "$Q2" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "promovido de novo sem destino novo: recusado (o anterior não conta)" || bad "destino-anterior satisfez a guarda (rc=$rc)"
+
+# Agrupamento: assunto na cabeça, grupo nos membros
+printf '%s\tassunto\tRodar o token do vault-init\n%s\tgrupo\t%s\n' "$Q1" "$Q2" "$Q1" | run merge --cwd "$CWD9" >/dev/null 2>"$T/g1e"; rc=$?
+[ "$rc" = 0 ] && grep -q '^- assunto: Rodar o token do vault-init$' "$L9" && grep -q "^- grupo: $Q1\$" "$L9" && ok "assunto e grupo são gravados pelo merge" || bad "assunto/grupo (rc=$rc: $(cat "$T/g1e"))"
+run read --cwd "$CWD9" | awk -F'\t' 'NF==5' | wc -l | tr -d ' ' | grep -qx 4 && ok "read não muda de formato: 5 colunas por item" || bad "read mudou de formato"
+OUT="$(run grupo --cwd "$CWD9" --id "$Q1")"
+[ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 2 ] && [ "$(printf '%s\n' "$OUT" | sed -n 1p | cut -f1-4)" = "$(printf '%s\tcabeça\tpromovido\tRodar o token do vault-init' "$Q1")" ] && [ "$(printf '%s\n' "$OUT" | sed -n 2p | cut -f1,2)" = "$(printf '%s\tmembro' "$Q2")" ] && ok "grupo --id da cabeça: cabeça primeiro, depois os membros" || bad "grupo da cabeça: $OUT"
+[ "$(run grupo --cwd "$CWD9" --id "$Q2")" = "$OUT" ] && ok "grupo --id de um membro devolve o mesmo grupo" || bad "grupo de um membro"
+[ "$(printf '%s\n' "$OUT" | sed -n 1p | awk -F'\t' '{print NF}')" = 6 ] && printf '%s\n' "$OUT" | sed -n 1p | cut -f6 | grep -q '^q1 (2026-07-01)' && ok "grupo: seis colunas, a última é a origem" || bad "colunas do grupo"
+[ "$(run grupo --cwd "$CWD9" --id "$Q4")" = "$(printf '%s\tcabeça\tpor-triar\t—\t—\t' "$Q4")$(run grupo --cwd "$CWD9" --id "$Q4" | cut -f6)" ] && ok "um item sem grupo é o seu próprio grupo, com — nos campos vazios" || bad "item solitário"
+run grupo --cwd "$CWD9" --id p-000000 >/dev/null 2>&1; [ $? = 2 ] && ok "grupo de um id que não existe: exit 2" || bad "grupo de id inexistente"
+run grupo --cwd "$CWD9" >/dev/null 2>&1; [ $? = 2 ] && ok "grupo sem --id: exit 2" || bad "grupo sem --id"
+run read --cwd "$CWD9" --id "$Q1" >/dev/null 2>&1; [ $? = 2 ] && ok "--id fora do subcomando grupo: exit 2" || bad "--id solto"
+# Recusas do grupo: nada escrito
+cp "$L9" "$T/g.pre"
+for caso in "$Q4	grupo	p-000000" "$Q4	grupo	$Q4" "$Q4	grupo	$Q2" "$Q4	grupo	não-é-id"; do
+  printf '%s\n' "$caso" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+  [ "$rc" = 2 ] && cmp -s "$L9" "$T/g.pre" && ok "grupo recusado ($(printf '%s' "$caso" | cut -f3 | cut -c1-12)): exit 2, nada escrito" || bad "grupo aceite: $caso (rc=$rc)"
+done
+printf '%s\tgrupo\t%s\n' "$Q1" "$Q4" | run merge --cwd "$CWD9" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && cmp -s "$L9" "$T/g.pre" && ok "uma cabeça com membros não pode passar a membro: sem cadeias" || bad "cadeia aceite (rc=$rc)"
+printf '%s\tgrupo\t\n' "$Q2" | run merge --cwd "$CWD9" >/dev/null 2>&1
+! grep -q "^- grupo: " "$L9" && ok "grupo vazio tira o item do grupo (a linha desaparece)" || bad "grupo não removido"
+[ "$(awk '/^### /{p=1} p' "$L9" | grep -c '^> ')" = 4 ] && ok "os 4 blocos citados continuam lá" || bad "blocos citados alterados"
+run grupo --cwd "$T/sem-ledger" --id "$Q1" >/dev/null 2>&1; [ $? = 1 ] && ok "grupo sem ledger: exit 1" || bad "grupo sem ledger"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 
