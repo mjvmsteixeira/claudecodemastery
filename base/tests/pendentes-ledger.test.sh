@@ -11,7 +11,7 @@ ok()  { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 REAL_HOME="$HOME"; REAL_ANTES="$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)"
 export HOME="$T/home"; mkdir -p "$HOME"
-run() { bash "$SCRIPT" "$@"; }
+run() { "$BASH" "$SCRIPT" "$@"; }
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 
 # Caminho
@@ -524,6 +524,104 @@ open(p, "w", encoding="utf-8").write("\n".join(L))
 PY2
 printf '%s\testado\taberto\n' "$Z2" | run merge --cwd "$CWD11" >/dev/null
 sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- razão-anterior: triada à mão$' && ! sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- razão: ' && ! sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- reaberto:' && ok "por-triar -> aberto: a razão passa a razão-anterior, sem reaberto" || bad "por-triar -> aberto não moveu a razão"
+
+# Escrita concorrente: dois processos ao mesmo tempo nunca perdem itens (o defeito real era perda silenciosa
+# com os dois a reportar sucesso, não duplicados). Total no ficheiro = itens iniciais + soma do que cada append reportou.
+tsv_n() { local pre="$1" i; for i in 1 2 3 4 5 6 7 8 9 10; do printf '%s%s\t2026-11-01\tuser\t%s\n' "$pre" "$i" "$(b64 "Falta decidir $pre item $i")"; done; }
+nitens() { run read --cwd "$1" 2>/dev/null | wc -l | tr -d ' '; }
+# Cada corrida parte de um ledger de formato antigo (frase antiga no cabeçalho): é aí que o append reescreve o
+# ficheiro inteiro com os.replace, e um append concorrente escreve no inode velho e perde-se por inteiro.
+semeia_antigo() {
+  printf 'c0\t2026-10-01\tuser\t%s\n' "$(b64 "Falta decidir o item semente")" | run append --cwd "$1" >/dev/null
+  python3 -I - "$(run path --cwd "$1")" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p, encoding="utf-8").read()
+nova = "> Apagar um bloco não o recupera: a varredura incremental já viu essa sessão. Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro."
+velha = "> Apagar um bloco faz o item voltar na corrida seguinte, como novo: o ledger é a memória."
+assert nova in t
+open(p, "w", encoding="utf-8").write(t.replace(nova, velha))
+PY
+}
+perdidos=0; rodadas=8; falhou_rc=0; dupl=0; malf=0
+for r in $(seq 1 $rodadas); do
+  CWD12="$T/conc$r"; mkdir -p "$CWD12"; semeia_antigo "$CWD12"; L12="$(run path --cwd "$CWD12")"
+  ( tsv_n "a$r-" | run append --cwd "$CWD12" > "$T/ra" 2>/dev/null; echo $? > "$T/ra.rc" ) &
+  ( tsv_n "b$r-" | run append --cwd "$CWD12" > "$T/rb" 2>/dev/null; echo $? > "$T/rb.rc" ) &
+  wait
+  [ "$(cat "$T/ra.rc")$(cat "$T/rb.rc")" = 00 ] || falhou_rc=$((falhou_rc+1))
+  esperado=$((1 + $(cat "$T/ra") + $(cat "$T/rb")))
+  perdidos=$((perdidos + esperado - $(nitens "$CWD12")))
+  dupl=$((dupl + $(grep -c '^### p-' "$L12") - $(grep '^### p-' "$L12" | cut -c5-12 | sort -u | wc -l | tr -d ' ')))
+  malf=$((malf + $(run read --cwd "$CWD12" 2>&1 >/dev/null | wc -l | tr -d ' ')))
+done
+echo "  (corridas de append paralelo: $rodadas, itens perdidos: $perdidos, duplicados: $dupl, avisos de item malformado: $malf)"
+[ "$falhou_rc" = 0 ] && [ "$perdidos" = 0 ] && ok "append paralelo: nenhum item perdido em $rodadas corridas (total = 1 + soma do reportado)" || bad "append paralelo: $perdidos itens perdidos em $rodadas corridas, $falhou_rc com rc != 0"
+[ "$dupl" = 0 ] && ok "append paralelo: sem ids duplicados" || bad "append paralelo: $dupl duplicados"
+[ "$malf" = 0 ] && ok "append paralelo: ficheiro lido sem itens malformados" || bad "append paralelo: $malf avisos de item malformado"
+[ ! -e "$L12.trinco" ] && ok "append paralelo: trinco removido no fim" || bad "append paralelo: trinco ficou"
+
+# append contra merge e state --write (que reescrevem o ficheiro inteiro com os.replace)
+CWD12="$T/conc1"; L12="$(run path --cwd "$CWD12")"
+SEED="$(run read --cwd "$CWD12" | head -1 | cut -f1)"
+perdidos=0; falhou_rc=0
+for r in $(seq 1 8); do
+  antes="$(nitens "$CWD12")"; rm -f "$T/ra.rc"
+  ( tsv_n "m$r-" | run append --cwd "$CWD12" > "$T/ra" 2>/dev/null; echo $? > "$T/ra.rc" ) &
+  for w in 1 2; do
+    ( q=0; while [ ! -e "$T/ra.rc" ] && [ "$q" -lt 12 ]; do q=$((q+1)); printf '%s\tporquê\trodada %s-%s-%s\n' "$SEED" "$r" "$w" "$q" | run merge --cwd "$CWD12" >/dev/null 2>&1; printf 'S%s\t%s\t10\tab\tcd\n' "$((q % 3 + 1))" "$q" | run state --cwd "$CWD12" --write >/dev/null 2>&1; done ) &
+  done
+  wait
+  [ "$(cat "$T/ra.rc")" = 0 ] || falhou_rc=$((falhou_rc+1))
+  perdidos=$((perdidos + antes + $(cat "$T/ra") - $(nitens "$CWD12")))
+done
+echo "  (append contra merge/state --write: itens perdidos: $perdidos)"
+[ "$falhou_rc" = 0 ] && [ "$perdidos" = 0 ] && ok "append contra merge e state --write: nenhum item perdido" || bad "append contra merge/state: $perdidos perdidos, $falhou_rc rc != 0"
+[ "$(run state --cwd "$CWD12" | cut -f1 | sort | tr '\n' ' ')" = "S1 S2 S3 " ] && ok "state --write concorrente: bloco de estado inteiro" || bad "state --write concorrente: bloco de estado partido"
+[ ! -e "$L12.trinco" ] && ok "merge/state: trinco removido no fim" || bad "merge/state: trinco ficou"
+
+# Trinco ocupado por um processo vivo: desistir é exit 4, stdout vazio, uma linha em stderr; o trinco alheio fica
+sleep 30 & DONO=$!
+mkdir "$L12.trinco"; printf '%s\n' "$DONO" > "$L12.trinco/pid"
+antes="$(cksum < "$L12")"
+out="$(tsv_n "x-" | PRUMO_PENDENTES_TRINCO_ESPERA=1 run append --cwd "$CWD12" 2>"$T/err")"; rc=$?
+[ "$rc" = 4 ] && [ -z "$out" ] && [ "$(wc -l < "$T/err" | tr -d ' ')" = 1 ] && grep -q 'trinco' "$T/err" && ok "trinco ocupado: append sai 4, stdout vazio, uma linha em stderr" || bad "trinco ocupado: rc=$rc out='$out'"
+printf '%s\tporquê\tx\n' "$SEED" | PRUMO_PENDENTES_TRINCO_ESPERA=1 run merge --cwd "$CWD12" >/dev/null 2>&1; rc=$?
+[ "$rc" = 4 ] && ok "trinco ocupado: merge sai 4" || bad "trinco ocupado: merge rc=$rc"
+printf 'S9\t1\t10\tab\tcd\n' | PRUMO_PENDENTES_TRINCO_ESPERA=1 run state --cwd "$CWD12" --write >/dev/null 2>&1; rc=$?
+[ "$rc" = 4 ] && ok "trinco ocupado: state --write sai 4" || bad "trinco ocupado: state --write rc=$rc"
+run read --cwd "$CWD12" >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "trinco ocupado: read não precisa do trinco" || bad "trinco ocupado: read rc=$rc"
+[ "$antes" = "$(cksum < "$L12")" ] && [ -d "$L12.trinco" ] && [ "$(cat "$L12.trinco/pid")" = "$DONO" ] && ok "quem desiste não toca no ledger nem remove o trinco alheio" || bad "quem desiste mexeu no ledger ou no trinco alheio"
+kill "$DONO" 2>/dev/null; wait "$DONO" 2>/dev/null
+
+# Trinco sem dono (o processo morreu com ele na mão): é recuperado, não é eterno
+sleep 0 & MORTO=$!; wait "$MORTO"
+printf '%s\n' "$MORTO" > "$L12.trinco/pid"
+n="$(tsv_n "y-" | PRUMO_PENDENTES_TRINCO_ESPERA=5 run append --cwd "$CWD12" 2>/dev/null)"; rc=$?
+[ "$rc" = 0 ] && [ "$n" = 10 ] && [ ! -e "$L12.trinco" ] && ok "trinco de processo morto: recuperado, append faz-se e o trinco desaparece" || bad "trinco de processo morto: rc=$rc n='$n'"
+mkdir "$L12.trinco"; touch -t 202001010000 "$L12.trinco"
+n="$(tsv_n "w-" | PRUMO_PENDENTES_TRINCO_ESPERA=5 run append --cwd "$CWD12" 2>/dev/null)"; rc=$?
+[ "$rc" = 0 ] && [ "$n" = 10 ] && ok "trinco sem pid e já velho: recuperado" || bad "trinco sem pid: rc=$rc n='$n'"
+mkdir "$L12.trinco"
+n="$(tsv_n "v-" | PRUMO_PENDENTES_TRINCO_ESPERA=1 run append --cwd "$CWD12" 2>/dev/null)"; rc=$?
+[ "$rc" = 4 ] && [ -z "$n" ] && ok "trinco sem pid mas recente (dono a meio de o criar): respeitado" || bad "trinco sem pid recente: rc=$rc n='$n'"
+rmdir "$L12.trinco"
+
+# O trinco é libertado também nas recusas e nos erros
+printf 'q1\t2026-11-02\tuser\t%s\nq2\t2026-11-02\tuser\n' "$(b64 "Falta decidir recusa")" | run append --cwd "$CWD12" >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && [ ! -e "$L12.trinco" ] && ok "append com linha recusada (exit 1): trinco libertado" || bad "append recusado: rc=$rc, trinco=$([ -e "$L12.trinco" ] && echo ficou)"
+printf 'p-ffffff\testado\taberto\n' | run merge --cwd "$CWD12" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && [ ! -e "$L12.trinco" ] && ok "merge recusado (exit 2): trinco libertado" || bad "merge recusado: rc=$rc, trinco=$([ -e "$L12.trinco" ] && echo ficou)"
+printf 'lixo\n' | run state --cwd "$CWD12" --write >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && [ ! -e "$L12.trinco" ] && ok "state --write recusado (exit 2): trinco libertado" || bad "state recusado: rc=$rc, trinco=$([ -e "$L12.trinco" ] && echo ficou)"
+printf 'p-ffffff\testado\taberto\n' | run merge --cwd "$T/sem-ledger" >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && [ ! -e "$(run path --cwd "$T/sem-ledger").trinco" ] && ok "merge sem ledger (exit 1): sem trinco" || bad "merge sem ledger: rc=$rc"
+tsv_n "t-" | "$BASH" "$SCRIPT" append --cwd "$CWD12" >/dev/null 2>&1 & ALVO=$!
+sleep 0.4; kill -TERM "$ALVO" 2>/dev/null; wait "$ALVO" 2>/dev/null
+sleep 0.3
+[ ! -e "$L12.trinco" ] && ok "append morto por SIGTERM: trinco libertado" || bad "append morto por SIGTERM deixou o trinco"
+rm -rf "$L12.trinco"
 
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
