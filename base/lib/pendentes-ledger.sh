@@ -89,8 +89,10 @@ liberta_trinco() {
 # Quebrar um trinco lê o dono SEM lhe tocar; só se o dono morreu (ou o trinco é velho demais para ser verdade) é que se
 # move para um nome único (mv sobre um nome que já não existe: só um dos concorrentes o apanha) e se apaga. Nunca se
 # devolve: devolver sobre um `$TRINCO` entretanto recriado aninhava-se lá dentro e deixava dois donos. Duas TOCTOU
-# aceites: o dono morrer entre a leitura e o mv move o trinco de um morto (o objectivo); o directório ser recriado por um
-# vivo nesse intervalo custa a esse vivo uma desistência (exit 4), nunca dois donos.
+# aceites: o dono morrer entre a leitura e o mv move o trinco de um morto (o objectivo); se, nesse intervalo, outro processo
+# ganhar a quebra e o mkdir, o mv atrasado leva o trinco desse novo dono, que NÃO desiste nem dá por isso: perde a exclusão
+# sem o saber, e um terceiro pode tomar o trinco (dois donos). A janela é de microssegundos; o dano fica contido porque
+# o liberta_trinco só apaga o trinco se o pid lá dentro for o nosso.
 desfaz_trinco_velho() {
   local velho="$TRINCO.velho.$$"
   mv "$TRINCO" "$velho" 2>/dev/null && rm -rf "$velho"

@@ -610,6 +610,8 @@ n="$(tsv_n "o-" | run append --cwd "$CWD12" 2>/dev/null)"
 sleep 30 & OUTRO=$!
 tsv_n "k-" | "$BASH" "$SCRIPT" append --cwd "$CWD12" >/dev/null 2>&1 & ALVO=$!
 for _ in $(seq 1 100); do [ "$(cat "$L12.trinco/pid" 2>/dev/null)" = "$ALVO" ] && break; sleep 0.02; done
+# Corrida do lado do teste: se o append acabar entre a leitura do pid e o printf, o trinco já não existe e a asserção
+# dá um falso `bad`, nunca um falso `ok`. Aceite: a instabilidade só pode ser na direcção segura.
 printf '%s\n' "$OUTRO" > "$L12.trinco/pid"
 wait "$ALVO" 2>/dev/null
 [ "$(cat "$L12.trinco/pid" 2>/dev/null)" = "$OUTRO" ] && ok "trinco que já não é nosso: não é apagado à saída" || bad "apagámos um trinco alheio à saída"
