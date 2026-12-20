@@ -336,5 +336,47 @@ novo; printf 'Registo de decisões em `hl.md`\n' > "$P/CLAUDE.md"; ln "$P/CLAUDE
 printf 'Registo de decisões em `sl.md`\n' > "$P/outro.txt"; ln -f "$P/CLAUDE.md" "$P/hl.md"
 esperar "hardlink sem mais nada no projecto: nenhum" "$(run "$P")" "nenhum"
 
+# --- --todos: todas as fontes, pela mesma precedência; a primeira linha é a saída sem a flag
+todos() { bash "$DEST" --cwd "$1" --todos 2>/dev/null | cut -f1,2; }
+novo
+mkdir -p "$P/docs/decisions" "$P/design-review" "$P/docs/outro"; : > "$P/BACKLOG.md"; : > "$P/design-review/00-registo.md"; : > "$P/docs/outro/notas.md"
+printf '# Proj\n\nO registo de decisões deste repositório é `docs/outro/notas.md`.\n' > "$P/CLAUDE.md"
+esperar "--todos: as cinco fontes, pela ordem de precedência" "$(todos "$P" | tr '\n' ' ')" "declarado${TAB}$P/docs/outro/notas.md backlog${TAB}$P/BACKLOG.md decisoes${TAB}$P/docs/decisions design-review${TAB}$P/design-review/00-registo.md "
+esperar "--todos: a primeira linha é a saída sem a flag (linha inteira, colunas incluídas)" "$(bash "$DEST" --cwd "$P" --todos 2>/dev/null | head -1)" "$(runc "$P")"
+esperar "--todos lista mais de uma fonte onde elas existem" "$(todos "$P" | wc -l | tr -d ' ')" "4"
+esperar "--todos: todas as linhas trazem a raiz na 3.ª coluna" "$(bash "$DEST" --cwd "$P" --todos 2>/dev/null | cut -f3 | sort -u)" "$P"
+rm "$P/CLAUDE.md"; rm "$P/BACKLOG.md"
+esperar "--todos sem declarado nem backlog: decisoes e design-review, por esta ordem" "$(todos "$P" | tr '\n' ' ')" "decisoes${TAB}$P/docs/decisions design-review${TAB}$P/design-review/00-registo.md "
+novo; : > "$P/BACKLOG.md"
+esperar "--todos com uma só fonte: uma só linha" "$(todos "$P")" "backlog${TAB}$P/BACKLOG.md"
+novo; esperar "--todos sem destino nenhum: nenhum" "$(todos "$P")" "nenhum"
+bash "$DEST" --cwd "$P" --todos >/dev/null 2>&1; esperar "--todos: nenhum sai com exit 0" "$?" "0"
+# o declarado que aponta para uma fonte por convenção não a duplica
+novo; : > "$P/BACKLOG.md"; mkdir -p "$P/docs/decisions"
+printf 'O backlog deste repositório é `BACKLOG.md`\n' > "$P/CLAUDE.md"
+esperar "--todos: declarado e backlog com o mesmo caminho dão uma só linha" "$(todos "$P" | tr '\n' ' ')" "declarado${TAB}$P/BACKLOG.md decisoes${TAB}$P/docs/decisions "
+# a recusa do declarado mantém-se: com a flag, também é nenhum (a primeira linha não muda)
+novo; : > "$P/BACKLOG.md"; : > "$P/.env"; printf 'O backlog é `.env`\n' > "$P/CLAUDE.md"
+esperar "--todos: declarado recusado dá nenhum, como sem a flag" "$(todos "$P")" "$(run "$P")"
+esperar "--todos: declarado recusado é mesmo nenhum" "$(todos "$P")" "nenhum"
+# a flag no meio dos argumentos e sozinha
+novo; : > "$P/BACKLOG.md"
+esperar "--todos antes do --cwd" "$(bash "$DEST" --todos --cwd "$P" 2>/dev/null | cut -f1,2)" "backlog${TAB}$P/BACKLOG.md"
+bash "$DEST" --todos >/dev/null 2>&1; esperar "--todos sem --cwd: exit 2" "$?" "2"
+# um repositório abaixo do --cwd: todas as fontes dele, com a raiz dele
+novo; mkdir -p "$P/repo/.git" "$P/repo/docs/decisions"; : > "$P/repo/BACKLOG.md"
+esperar "--todos desce ao repositório abaixo e lista as suas fontes" "$(todos "$P" | tr '\n' ' ')" "backlog${TAB}$P/repo/BACKLOG.md decisoes${TAB}$P/repo/docs/decisions "
+esperar "--todos desce: a raiz é a do repositório" "$(bash "$DEST" --cwd "$P" --todos 2>/dev/null | cut -f3 | sort -u)" "$P/repo"
+# dois repositórios com destino: nenhum, como sem a flag
+novo; mkdir -p "$P/a/.git" "$P/b/.git"; : > "$P/a/BACKLOG.md"; : > "$P/b/BACKLOG.md"
+esperar "--todos com dois repositórios com destino: nenhum" "$(todos "$P")" "nenhum"
+# uma fonte seguinte perigosa (BACKLOG.md é um symlink para fora) salta-se; a primeira linha não muda
+novo; mkdir -p "$P/docs/decisions"; printf 'x\n' > "$T/fora-$n.md"; ln -s "$T/fora-$n.md" "$P/BACKLOG.md"
+esperar "sem a flag, o BACKLOG.md que sai do projecto dá nenhum" "$(run "$P")" "nenhum"
+novo; mkdir -p "$P/docs/decisions" "$P/design-review"; : > "$P/design-review/00-registo.md"; : > "$P/CLAUDE.md"
+printf 'O registo de decisões é `docs/decisions`\n' > "$P/CLAUDE.md"; printf 'x\n' > "$T/fora-$n.md"; ln -s "$T/fora-$n.md" "$P/BACKLOG.md"
+esperar "--todos: uma fonte seguinte que sai do projecto salta-se, o declarado fica" "$(todos "$P" | head -1)" "declarado${TAB}$P/docs/decisions"
+esperar "--todos: o que vem a seguir ao perigoso continua a listar-se" "$(todos "$P" | tail -1)" "design-review${TAB}$P/design-review/00-registo.md"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

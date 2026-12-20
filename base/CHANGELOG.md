@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versionamento: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## v1.7.0 — 2026-12-20
+
+**`/prumo-pendentes --promote` (fase 4): um pendente deixa o ledger e passa para o registo do projecto, um assunto de cada vez e só com o teu sim ao texto final.** Até aqui a skill encontrava, verificava e relatava; agora pode escrever o que falta fazer no sítio onde o projecto já regista isso, e marcar o item `promovido` no ledger para que uma segunda corrida não o ofereça outra vez.
+
+**O destino descobre-se por precedência e nunca se inventa.** `lib/pendentes-destino.sh` procura, por esta ordem, o que o `CLAUDE.md` da raiz declarar a seguir a «registo de decisões» ou «backlog», o `BACKLOG.md`, `docs/decisions/` e `design-review/00-registo.md`. Sem nenhum, a skill pára e di-lo: não cria um `BACKLOG.md` nem uma convenção no projecto de alguém. A flag `--todos` lista todas as fontes que existem, uma por linha, para quem recusa a primeira (um pendente não é uma decisão e não vai para `decisoes`) poder usar a seguinte; neste repositório são duas, `declarado` e `backlog`, e sem a flag só se via a primeira. O `nenhum` distingue-se pelo stderr: vazio é ausência, com razão é recusa, e a skill diz qual.
+
+**Antes de escrever confirma-se se o destino está versionado, e o estado diz-se na pergunta.** Cinco estados: `versionado`, `modificado` (o `git checkout` desfaria também as tuas alterações), `nao-versionado`, `sem-git` (fora de um repositório: pergunta, como o anterior, porque o risco é o mesmo) e `desconhecido` (o git existe e não respondeu: o passo pára). O lançador junta «não há repositório» e «o git não respondeu» em `indeterminado`, medido, por isso só a mensagem do git os separa.
+
+**Só se marcam os `aberto`.** Um membro `resolvido`, `descartado` ou `caducado` já tem veredicto, e pô-lo a `promovido` apagava-o. O `merge` imprime o número de itens que alterou e a skill compara-o com o dos abertos contados; um `0` ou uma divergência não é sucesso. O `merge` recusa `promovido` sem `destino`.
+
+**O texto escreve-se de raiz, nunca a partir do excerto,** porque o bloco da transcrição pode trazer um segredo colado no chat. `Edit` e `Write` ficam fora de `allowed-tools`, mas isso concede e não restringe: sob `auto`, `acceptEdits`, bypass ou uma regra `allow`, a escrita não pede nada, e o teu sim ao texto final é a única confirmação que existe sempre. A promoção nunca escreve pelo `Bash`, que está pré-aprovado.
+
+761 asserções (ledger 156, varredura 79, lançador 267, comparação 36, destino 189, promoção 34), nos dois interpretadores.
+
 ## v1.6.0 — 2026-12-19
 
 **`/prumo-pendentes` (fase 3): a segunda corrida fica barata e o que já foi julgado não volta a ser perguntado.** A fase 2 verificava os pendentes de cada vez do zero; agora o ledger guarda o que ficou decidido e a varredura só lê o que é novo — 0,5 s contra 3,85 s neste repositório, com o estado por sessão a guardar quantas mensagens já foram processadas, o sha256 desse prefixo e uma impressão do filtro de detecção, para que uma transcrição reescrita do mesmo tamanho não passe por lida.

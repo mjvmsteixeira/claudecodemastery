@@ -25,7 +25,12 @@ Por consequência de ficar esquecido, não por antiguidade: risco nomeado sem do
 IFS=$'\t' read -r TIPO ALVO RAIZ LINHA < <(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-destino.sh" --cwd "$CWD")
 ```
 
-`nenhum` (`TIPO=nenhum`): dizer que este projecto não tem onde registar pendentes, e parar. Não é um erro, e não se propõe um sítio.
+`nenhum` (`TIPO=nenhum`): parar, sem propor um sítio, e dizer a verdade que o **stderr** do script conta. O `nenhum` tem duas causas e o stderr distingue-as:
+
+- **stderr vazio: ausência.** Dizer que este projecto não tem onde registar pendentes.
+- **stderr com uma razão: recusa.** O projecto pode ter um registo à vista que o script não aceitou («destino que não serve», «mais de um repositório», «caminho absoluto»). Dizer a razão tal como veio e que **o script recusou o destino**, não que não há destino. Dizer «não tem onde registar» seria falso, e quem lê vai procurar o ficheiro que existe.
+
+Para ver o stderr, correr o script sem `2>/dev/null`. Não é um erro em nenhum dos casos.
 
 A raiz pode não ser o `$CWD`: o destino desce até aos repositórios imediatamente abaixo. Quem aprova tem de ver **em que repositório** vai escrever. Em `declarado`, a 4.ª coluna é a linha do `CLAUDE.md` que o justificou.
 
@@ -34,6 +39,8 @@ A raiz pode não ser o `$CWD`: o destino desce até aos repositórios imediatame
 Num ficheiro versionado, um erro desfaz-se com `git checkout`. Num ficheiro fora do git, a escrita é irreversível. Não se recusa escrever num ficheiro não versionado (a decisão é de quem aprova); diz-se na pergunta, para não ser uma surpresa.
 
 A confirmação faz-se **pelo lançador** (`git ls-files --error-unmatch` e `git diff --quiet` são dois dos quatro subcomandos da allowlist) e **a partir da raiz do destino**: o lançador corre o `git` no directório onde é chamado e o `--project-root` só vale para scripts `*.sh`. Por isso o `cd` à raiz e o caminho absoluto fazem parte do passo. Medido, com o caminho absoluto que o `pendentes-destino.sh` devolve sempre: sem o `cd`, a confirmação dá `indeterminado` (o `git` do cwd errado não vê o ficheiro), o passo lê `desconhecido` e pára sem saber; com o `cd`, dá o veredicto certo. A falha sem o `cd` é segura, e a razão de o manter é não parar o passo à toa. **Não tirar o `cd` do bloco por parecer supérfluo.** O `--project-root` não é remédio (com ele o mesmo caso dá `indeterminado`). Um caminho **relativo** lançado do cwd de outro repositório daria, esse sim, o veredicto desse repositório; o sistema real não o produz, mas é por isso que o bloco usa só caminhos absolutos.
+
+**Uma sonda directa, e porquê.** Fora de um repositório o `git` sai com 128, e o lançador trata qualquer código acima de 1 como `indeterminado`: «não há repositório» e «o git não respondeu» chegam-lhe iguais (medido: `git rev-parse --is-inside-work-tree` fora de um repositório dá `indeterminado`, não `aberto`). Só a mensagem do git os separa, por isso, e só no ramo `indeterminado`, o bloco corre `git rev-parse --is-inside-work-tree` directamente, com `LC_ALL=C`, e procura «not a git repository». É read-only e não toca em nada que venha de uma transcrição. Qualquer outra falha (propriedade duvidosa, git em falta, tempo esgotado) fica `desconhecido`.
 
 Em `decisoes` o destino é um directório e o que se escreve é uma entrada nova mais uma linha no índice: confirma-se o índice (`<directório>/README.md`). Sem índice, não há convenção a seguir: parar, como em `nenhum`.
 
@@ -47,7 +54,9 @@ GIT_ESTADO="$(cd "$RAIZ" 2>/dev/null && {
       M="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-predicate.sh" --meaning open-on-failure -- git diff --quiet HEAD -- "$ALVO_G")"
       case "$M" in fechado) echo versionado ;; aberto) echo modificado ;; *) echo desconhecido ;; esac ;;
     aberto) echo nao-versionado ;;
-    *) echo desconhecido ;;
+    *) # o lançador junta «não há repositório» e «o git não respondeu» em `indeterminado`; só a mensagem do git os separa
+      if LC_ALL=C git rev-parse --is-inside-work-tree 2>&1 | grep -q 'not a git repository'; then echo sem-git
+      else echo desconhecido; fi ;;
   esac
 })"
 [ -n "$GIT_ESTADO" ] || GIT_ESTADO=desconhecido
@@ -58,13 +67,14 @@ GIT_ESTADO="$(cd "$RAIZ" 2>/dev/null && {
 | `versionado` | «versionado e sem alterações: um erro desfaz-se com `git checkout -- <ficheiro>`». |
 | `modificado` | «versionado, **com alterações por commitar**: `git checkout` desfaria também as tuas». Dizer que as alterações já lá estão antes de escrever. |
 | `nao-versionado` | «**não está versionado: a escrita não se desfaz**». |
-| `desconhecido` | **o passo pára, não pergunta «escrevo?»**. Dizer ao utilizador: «não consegui confirmar se o destino está versionado (fora de um repositório git, ou o git não respondeu); não escrevo sem isso». Só se retoma depois de o estado se confirmar. |
+| `sem-git` | como `nao-versionado`: **pergunta, não pára**. Dizer «**o destino está fora de um repositório git: a escrita não se desfaz**». Foi confirmado (não há repositório), e o risco é o mesmo de um ficheiro não versionado. |
+| `desconhecido` | **o passo pára, não pergunta «escrevo?»**. O git existe e não respondeu (sem commits, sem permissão, tempo esgotado, git em falta). Dizer ao utilizador: «não consegui confirmar se o destino está versionado (o git não respondeu); não escrevo sem isso». Só se retoma depois de o estado se confirmar. |
 
-`desconhecido` nunca se lê como `versionado`. O lançador devolve `indeterminado` ou recusa por qualquer falha, e o que não se sabe diz-se.
+`desconhecido` nunca se lê como `versionado`, e `sem-git` nunca se lê como `desconhecido`: o primeiro foi confirmado, o segundo não. O lançador devolve `indeterminado` ou recusa por qualquer falha, e o que não se sabe diz-se.
 
 ### 3. Perguntas prévias
 
-- **`decisoes`: «isto é mesmo uma decisão?»** Um pendente («falta fazer X») não é uma decisão, e o registo de decisões é o registo de facto do projecto: escrever lá um pedido por cumprir estraga-o para quem o consulta depois. Só segue se o assunto **foi decidido** e o que falta é registá-lo, e só com aprovação explícita. Se não, o destino certo é outro; sem outro, pára.
+- **`decisoes`: «isto é mesmo uma decisão?»** Um pendente («falta fazer X») não é uma decisão, e o registo de decisões é o registo de facto do projecto: escrever lá um pedido por cumprir estraga-o para quem o consulta depois. Só segue se o assunto **foi decidido** e o que falta é registá-lo, e só com aprovação explícita. Se não, o destino certo é outro: **correr o passo 1 com `--todos`** (`pendentes-destino.sh --cwd "$CWD" --todos`, uma fonte por linha, pela mesma precedência e com as mesmas colunas) e usar a linha seguinte à de `decisoes`, repetindo os passos 2 e 3 para ela (versionado, e a pergunta própria do seu tipo). O `--todos` lista, não escolhe: quem escolhe é este passo, e propõe a fonte seguinte ao utilizador com a raiz e o caminho à vista. Se a lista não tem outra linha, aí sim parar, e dizê-lo: «este assunto não é uma decisão e o único registo do projecto é o das decisões».
 - **`declarado`: ler a linha.** O `grep` recusa alvos perigosos por forma (`.md` ou directório; nunca `.git/*`, `.env*`, o `CLAUDE.md` nem um hardlink seu), mas não lê prosa: «o backlog é X» e «sem backlog, ver X» passam as duas. Quem aprova vê a linha, e a skill lê-a primeiro e diz se a lê como uma declaração de destino.
 
 ### 4. Ler o ficheiro antes de escrever

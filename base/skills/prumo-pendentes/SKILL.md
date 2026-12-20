@@ -175,7 +175,7 @@ rm -f "$ANTES" "$ANTES.depois"
 
 ### Promoção
 
-`/prumo-pendentes --promote` percorre os `aberto`, um assunto de cada vez. O percurso, o formato por destino, a confirmação de que o destino está versionado e o que nunca se escreve estão em `references/promocao.md`. Em resumo: sem destino pára; o texto escreve-se de raiz (nunca o excerto); o texto final, a raiz do repositório e a linha do `CLAUDE.md` que justificou o destino vão à vista antes do sim; só depois se escreve e se grava `promovido` com o `destino` em todos os blocos do assunto. Um «não» não marca nada.
+`/prumo-pendentes --promote` percorre os `aberto`, um assunto de cada vez. O percurso, o formato por destino, a confirmação de que o destino está versionado e o que nunca se escreve estão em `references/promocao.md`. Em resumo: sem destino pára; o texto escreve-se de raiz (nunca o excerto); o texto final, a raiz do repositório e a linha do `CLAUDE.md` que justificou o destino vão à vista antes do sim; só depois se escreve e se grava `promovido` com o `destino` só nos blocos do assunto que estão `aberto` (os resolvidos, descartados e caducados mantêm o veredicto). Um «não» não marca nada.
 
 O `merge` recusa `promovido` sem `destino`, pelo mesmo princípio que `resolvido` exige `prova`: um item promovido sem rasto de para onde foi seria um `descartado` com outro nome.
 
@@ -185,7 +185,7 @@ Um item sem predicado **nunca** aparece em «resolvidos», nem sequer com ressal
 
 ## Fronteira
 
-- **Escrita fora do ledger: só a promoção**, nunca sem `--promote`, e sempre com o sim do utilizador sobre o texto final. `Edit` e `Write` não estão pré-aprovadas no command, por isso cada escrita por elas passa também pelo pedido de permissão do Claude Code. O `Bash` está, e uma escrita por `>>`, `tee` ou `sed -i` não pede nada: a promoção escreve só com `Edit`/`Write`, nunca pelo `Bash`.
+- **Escrita fora do ledger: só a promoção**, nunca sem `--promote`, e sempre com o sim do utilizador sobre o texto final. `Edit` e `Write` não estão pré-aprovadas no command, mas `allowed-tools` concede, não restringe: elas ficam chamáveis **sob as permissões em vigor**, e em `auto`, `acceptEdits`, bypass ou com uma regra `allow` para `Edit` não há pedido nenhum. O sim do utilizador sobre o texto final é a única confirmação que existe sempre. O `Bash` está pré-aprovado e uma escrita por `>>`, `tee` ou `sed -i` não pede nada: a promoção escreve só com `Edit`/`Write`, nunca pelo `Bash`.
 - O ledger é editável à mão: mudar `estado` é respeitado. Apagar um item **não o recupera**: a varredura incremental já viu essa sessão e não a relê (medido: `modo=incremental K=0` com o item em falta). Para forçar nova varredura, apaga o bloco `<!-- estado-varredura -->` no fim do ficheiro: a corrida seguinte é `modo=completa` e o item volta, como novo.
 - Nada em `~/.prumo/pendentes/` é apagado por estes scripts, e a promoção nunca apaga nem reescreve o que já está no ficheiro de destino.
 - Depende de `python3` e `jq`. Sem eles os scripts param com uma nota em stderr.

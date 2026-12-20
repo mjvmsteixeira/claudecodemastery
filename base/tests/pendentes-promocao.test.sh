@@ -35,7 +35,16 @@ cd "$T" || exit 1
 [ "$(estado decisoes "$R/docs/decisions" "$R")" = nao-versionado ] && ok "decisoes sem índice versionado: nao-versionado" || bad "decisoes sem índice: $(estado decisoes "$R/docs/decisions" "$R")"
 
 N="$T/fora"; mkdir -p "$N"; echo z > "$N/BACKLOG.md"
-[ "$(estado backlog "$N/BACKLOG.md" "$N")" = desconhecido ] && ok "fora de um repositório git: desconhecido, nunca versionado" || bad "fora do git: $(estado backlog "$N/BACKLOG.md" "$N")"
+[ "$(estado backlog "$N/BACKLOG.md" "$N")" = sem-git ] && ok "fora de um repositório git: sem-git (confirmado, não desconhecido)" || bad "fora do git: $(estado backlog "$N/BACKLOG.md" "$N")"
+# O desconhecido continua a existir para o seu caso: o git existe e não respondeu (aqui, um git que falha com outra mensagem)
+FG="$T/fakegit"; mkdir -p "$FG"; printf '#!/bin/sh\necho "fatal: detected dubious ownership in repository" >&2\nexit 128\n' > "$FG/git"; chmod +x "$FG/git"
+[ "$(PATH="$FG:$PATH" estado backlog "$N/BACKLOG.md" "$N")" = desconhecido ] && ok "git que existe e falha com outra mensagem (fora de um repo): desconhecido, nunca sem-git" || bad "git que não respondeu: $(PATH="$FG:$PATH" estado backlog "$N/BACKLOG.md" "$N")"
+printf '#!/bin/sh\nexit 127\n' > "$FG/git"
+[ "$(PATH="$FG:$PATH" estado backlog "$N/BACKLOG.md" "$N")" = desconhecido ] && ok "git que sai com 127 sem mensagem: desconhecido" || bad "git mudo: $(PATH="$FG:$PATH" estado backlog "$N/BACKLOG.md" "$N")"
+[ "$(estado backlog "$N/BACKLOG.md" "$T/fora-nao-existe")" = desconhecido ] && ok "sem-git não vaza para uma raiz que não existe: desconhecido" || bad "raiz inexistente a ler sem-git"
+# o sem-git tem linha própria na tabela, e diz que pergunta em vez de parar
+grep -q '^| `sem-git` | como `nao-versionado`: \*\*pergunta, não pára\*\*' "$DOC" && ok "promocao.md: a tabela trata sem-git como nao-versionado (pergunta, não pára)" || bad "tabela sem a linha sem-git"
+grep -q '^| `desconhecido` | \*\*o passo pára' "$DOC" && ! grep -q 'fora de um repositório git, ou o git não respondeu' "$DOC" && ok "promocao.md: o desconhecido pára e já não diz que fora do git é desconhecido" || bad "frase do desconhecido"
 [ "$(estado backlog "$R/BACKLOG.md" "$T/nao-existe-raiz")" = desconhecido ] && ok "raiz que não existe: desconhecido" || bad "raiz inexistente"
 [ "$(estado backlog "$R/BACKLOG.md" "$R" "$N")" = versionado ] && ok "chamado de outro directório: o cd à raiz decide, não o cwd" || bad "cwd manda: $(estado backlog "$R/BACKLOG.md" "$R" "$N")"
 
@@ -109,6 +118,15 @@ SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 STUB_RC=3 CWD="$CW" bash "$T/marcar6.sh
 # controlo: o stub com o número certo e rc=0 passa
 SAI="$(CLAUDE_PLUGIN_ROOT="$SR" STUB_N=2 CWD="$CW" bash "$T/marcar6.sh" 2>/dev/null)"; rc=$?
 [ "$rc" = 0 ] && [ "$SAI" = "marcados: 2" ] && ok "marcar: controlo do stub, número certo e rc=0: marcados: 2" || bad "controlo do stub: rc=$rc '$SAI'"
+
+# Os passos 1 e 3 dizem o que fazer com o stderr e com a precedência que não serve
+grep -q 'stderr vazio: ausência' "$DOC" && grep -q 'stderr com uma razão: recusa' "$DOC" && grep -q 'o script recusou o destino' "$DOC" && ok "promocao.md passo 1: distingue ausência (stderr vazio) de recusa (stderr com razão)" || bad "passo 1 sem a distinção ausência/recusa"
+grep -q 'pendentes-destino.sh --cwd "\$CWD" --todos' "$DOC" && grep -q 'usar a linha seguinte à de `decisoes`' "$DOC" && grep -q 'Se a lista não tem outra linha, aí sim parar' "$DOC" && ok "promocao.md passo 3: decisões recusada, corre --todos e usa a fonte seguinte; sem seguinte, pára" || bad "passo 3 sem o escape --todos"
+
+# Os resumos da promoção dizem o mesmo que a referência: só os `aberto`; e o allowed-tools não promete um pedido
+CMD="$BASE/commands/prumo-pendentes.md"; SK="$BASE/skills/prumo-pendentes/SKILL.md"
+! grep -rq 'todos os blocos do assunto' "$BASE/commands" "$BASE/skills" && grep -q 'blocos do assunto que estão `aberto`' "$CMD" && grep -q 'blocos do assunto que estão `aberto`' "$SK" && ok "command e SKILL marcam só os blocos abertos (nenhum «todos os blocos do assunto» no plugin)" || bad "resumo a mandar marcar todos os blocos"
+! grep -rq 'por isso cada escrita por elas passa\|pede a permissão do Claude Code, além' "$CMD" "$SK" && grep -q 'concede, não restringe' "$CMD" && grep -q 'concede, não restringe' "$SK" && grep -q 'única confirmação que existe sempre' "$CMD" && grep -q 'única confirmação que existe sempre' "$SK" && ok "command e SKILL nomeiam a condição do Edit/Write em vez de prometerem o pedido" || bad "promessa do pedido de permissão"
 
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]

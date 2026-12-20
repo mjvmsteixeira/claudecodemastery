@@ -38,9 +38,9 @@ Depois do relatório (passos 1 a 4), seguir `references/promocao.md`, por esta o
 2. Descobrir o destino com `pendentes-destino.sh`. Sem destino, dizê-lo e parar: não se cria convenção nova no projecto de alguém.
 3. Confirmar pelo lançador se o destino está versionado e dizê-lo na pergunta. Não versionado não impede: a decisão é do utilizador, que tem de saber que não há desfazer.
 4. Mostrar a raiz, o caminho, a linha do `CLAUDE.md` (em `declarado`) e o **texto final**, escrito de raiz; esperar o sim. Um «não» deixa o item como está.
-5. Só então escrever, e gravar `promovido` com o `destino` em todos os blocos do assunto.
+5. Só então escrever, e gravar `promovido` com o `destino` **só nos blocos do assunto que estão `aberto`** (os resolvidos, descartados e caducados mantêm o veredicto).
 
-`Edit` e `Write` ficam fora de `allowed-tools` de propósito: uma escrita por elas pede a permissão do Claude Code, além do sim da pergunta. O `Bash` está pré-aprovado e não pede nada, por isso a promoção **nunca escreve pelo `Bash`** (`>>`, `tee`, `sed -i`): é regra da skill, não barreira do sistema.
+`Edit` e `Write` ficam fora de `allowed-tools` de propósito, mas `allowed-tools` concede, não restringe: elas continuam chamáveis, **sob as permissões em vigor**. Em `auto`, em `acceptEdits`, em bypass, ou com uma regra `allow` para `Edit`, uma escrita por elas não pede nada. O sim do utilizador sobre o texto final é a única confirmação que existe sempre. O `Bash` está pré-aprovado e também não pede nada, por isso a promoção **nunca escreve pelo `Bash`** (`>>`, `tee`, `sed -i`): é regra da skill, não barreira do sistema.
 
 ## Notas
 
