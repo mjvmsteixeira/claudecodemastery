@@ -42,12 +42,12 @@ Os três domínios são **independentes** mas **conscientes uns dos outros** —
 
 ## Captura automática de pendentes
 
-O hook `SessionStart` `hooks/session-start-pendentes.sh` alimenta o ledger de `/prumo-pendentes` sem ninguém se lembrar dele. Varre incrementalmente as transcrições do projecto, anexa os candidatos novos a `~/.prumo/pendentes/` como `por-triar` e, se houver novos, imprime uma linha: `prumo: N candidatos novos a pendente por triar — /prumo-pendentes`. A sessão em curso nunca é lida, não há chamada a modelo e nada é escrito fora de `~/.prumo/pendentes/`.
+O hook `SessionStart` `hooks/session-start-pendentes.sh` alimenta o ledger de `/prumo-pendentes` sem ninguém se lembrar dele. Corre em segundo plano (`"async": true`), varre incrementalmente as transcrições do projecto e anexa os candidatos novos a `~/.prumo/pendentes/` como `por-triar`. Se houver candidatos, emite `additionalContext` em JSON: `prumo-pendentes: N candidatos novos nesta varredura, M por triar no total — /prumo-pendentes`. Essa saída não é mostrada ao utilizador: chega ao modelo na volta de conversa seguinte, e o Claude Code não a reentrega se for igual à última. A sessão em curso nunca é lida, não há chamada a modelo e o único sítio onde se escreve de forma duradoura é `~/.prumo/pendentes/` (o hook usa ainda um directório temporário que apaga no fim).
 
-- **Custo:** orçamento de 2 s para tudo. Esgotá-lo, ou qualquer erro, sai em silêncio com exit 0; a sessão nunca fica à espera nem falha. Sem `jq`, ou sem `timeout`/`gtimeout` e `perl`, não varre e deixa uma linha em stderr a dizer porquê.
+- **Custo no arranque:** nenhum, o hook não bloqueia. Qualquer erro sai com exit 0, no máximo com uma linha em stderr. Sem `jq` não varre; sem `timeout`/`gtimeout` nem `perl` varre na mesma, sem prazo, e di-lo em stderr.
 - **Desligar:** `PRUMO_PENDENTES_HOOK=0` (por exemplo em `env` no `settings.json`).
-- **Orçamento:** `PRUMO_PENDENTES_HOOK_ORCAMENTO=<segundos>` (default `2`; `0` faz o hook sair sem varrer). Existe sobretudo para os testes.
-- **O N** é o número de candidatos novos desta corrida, não o total por triar no ledger.
+- **Orçamento:** `PRUMO_PENDENTES_HOOK_ORCAMENTO=<segundos inteiros>` (default `120`; `0` faz o hook sair sem varrer). A plataforma não impõe `timeout` a hooks em segundo plano, por isso este é a única rede contra um processo que não termina.
+- **N e M:** N são os candidatos novos desta varredura; M é o total `por-triar` no ledger. Com ambos a zero não emite nada.
 
 ---
 

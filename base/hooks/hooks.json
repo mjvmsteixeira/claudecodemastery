@@ -17,8 +17,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-pendentes.sh\"",
-            "timeout": 4,
-            "statusMessage": "Pendentes..."
+            "async": true
           }
         ]
       }
