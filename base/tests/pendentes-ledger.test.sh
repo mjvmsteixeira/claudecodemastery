@@ -505,6 +505,26 @@ open(p, "w", encoding="utf-8").write("\n".join(L))
 PY
 [ "$(run grupo --cwd "$CWD10" --id "$R3" | awk -F'\t' '{print NF}')" = 6 ] && run grupo --cwd "$CWD10" --id "$R3" | cut -f4 | grep -qx 'a b' && ok "grupo: tabulação no assunto vira espaço, continuam 6 colunas" || bad "tabulação partiu as colunas do grupo"
 
+# razão-anterior: descartado -> aberto (com reaberto) e por-triar -> aberto (sem reaberto) movem a razão
+CWD11="$T/razao"; mkdir -p "$CWD11"
+printf 'z1\t2026-07-01\tuser\t%s\nz2\t2026-07-02\tuser\t%s\n' "$(b64 "Falta decidir Z1")" "$(b64 "Falta decidir Z2")" | run append --cwd "$CWD11" >/dev/null
+L11="$(run path --cwd "$CWD11")"
+Z1="$(grep '^### p-' "$L11" | sed -n 1p | cut -c5-12)"; Z2="$(grep '^### p-' "$L11" | sed -n 2p | cut -c5-12)"
+printf '%s\testado\tdescartado\n%s\trazão\tfora do âmbito\n' "$Z1" "$Z1" | run merge --cwd "$CWD11" >/dev/null
+printf '%s\testado\taberto\n' "$Z1" | run merge --cwd "$CWD11" >/dev/null
+sed -n "/^### $Z1 /,/^- bloco:/p" "$L11" | grep -q '^- razão-anterior: fora do âmbito$' && ! sed -n "/^### $Z1 /,/^- bloco:/p" "$L11" | grep -q '^- razão: ' && sed -n "/^### $Z1 /,/^- bloco:/p" "$L11" | grep -q "^- reaberto: $(date +%F)\$" && ok "descartado -> aberto: a razão passa a razão-anterior e '- razão:' desaparece" || bad "descartado -> aberto não moveu a razão"
+python3 -I - "$L11" "$Z2" <<'PY2'
+import sys
+p, id_ = sys.argv[1:3]
+L = open(p, encoding="utf-8").read().split("\n")
+i = next(n for n, l in enumerate(L) if l.startswith("### " + id_ + " "))
+k = next(n for n in range(i, len(L)) if L[n].startswith("- estado: "))
+L.insert(k + 1, "- razão: triada à mão")
+open(p, "w", encoding="utf-8").write("\n".join(L))
+PY2
+printf '%s\testado\taberto\n' "$Z2" | run merge --cwd "$CWD11" >/dev/null
+sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- razão-anterior: triada à mão$' && ! sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- razão: ' && ! sed -n "/^### $Z2 /,/^- bloco:/p" "$L11" | grep -q '^- reaberto:' && ok "por-triar -> aberto: a razão passa a razão-anterior, sem reaberto" || bad "por-triar -> aberto não moveu a razão"
+
 # HOME real
 [ "$(ls -la "$REAL_HOME/.prumo/pendentes" 2>&1)" = "$REAL_ANTES" ] && ok "read/merge: pasta de ledgers do HOME real intocada" || bad "HOME real alterado por merge"
 

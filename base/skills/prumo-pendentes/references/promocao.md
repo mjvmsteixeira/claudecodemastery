@@ -58,7 +58,7 @@ GIT_ESTADO="$(cd "$RAIZ" 2>/dev/null && {
 | `versionado` | «versionado e sem alterações: um erro desfaz-se com `git checkout -- <ficheiro>`». |
 | `modificado` | «versionado, **com alterações por commitar**: `git checkout` desfaria também as tuas». Dizer que as alterações já lá estão antes de escrever. |
 | `nao-versionado` | «**não está versionado: a escrita não se desfaz**». |
-| `desconhecido` | «não consegui confirmar se está versionado (fora de um repositório git, ou o git não respondeu): trata-o como irreversível». |
+| `desconhecido` | **o passo pára, não pergunta «escrevo?»**. Dizer ao utilizador: «não consegui confirmar se o destino está versionado (fora de um repositório git, ou o git não respondeu); não escrevo sem isso». Só se retoma depois de o estado se confirmar. |
 
 `desconhecido` nunca se lê como `versionado`. O lançador devolve `indeterminado` ou recusa por qualquer falha, e o que não se sabe diz-se.
 
@@ -108,12 +108,21 @@ O sim vale **para aquele texto, naquele destino**, e para esse assunto. Um «sim
 # --- marcar
 ID_ASSUNTO="<id de um bloco do assunto>"
 DESTINO="<ficheiro relativo à raiz> · <entrada>"
-bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" grupo --cwd "$CWD" --id "$ID_ASSUNTO" \
-  | awk -F'\t' '$3 == "aberto" { print $1 }' \
-  | while IFS= read -r ID; do
-      printf '%s\testado\tpromovido\n%s\tdestino\t%s\n' "$ID" "$ID" "$DESTINO"
-    done | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" merge --cwd "$CWD"
+GRUPO="$(bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" grupo --cwd "$CWD" --id "$ID_ASSUNTO")" \
+  || { echo "o grupo falhou: nada foi marcado" >&2; exit 1; }
+ABERTOS="$(printf '%s\n' "$GRUPO" | awk -F'\t' '$3 == "aberto" { print $1 }')"
+[ -n "$ABERTOS" ] || { echo "o grupo não tem nenhum membro aberto: nada a marcar" >&2; exit 1; }
+ESPERADOS="$(printf '%s\n' "$ABERTOS" | wc -l | tr -d ' ')"
+MARCADOS="$(printf '%s\n' "$ABERTOS" | while IFS= read -r ID; do
+    printf '%s\testado\tpromovido\n%s\tdestino\t%s\n' "$ID" "$ID" "$DESTINO"
+  done | bash "${CLAUDE_PLUGIN_ROOT}/lib/pendentes-ledger.sh" merge --cwd "$CWD")" \
+  || { echo "o merge falhou: o texto está escrito e o item continua aberto" >&2; exit 1; }
+[ "$MARCADOS" = "$ESPERADOS" ] \
+  || { echo "o merge alterou $MARCADOS itens e eram esperados $ESPERADOS" >&2; exit 1; }
+echo "marcados: $MARCADOS"
 ```
+
+O número que o `merge` imprime é o dos itens que alterou: tem de ser igual ao dos membros `aberto` contados. Um `0`, ou uma divergência, não é sucesso (um `grupo` que falha deixava o `merge` sem entrada, a imprimir `0` com exit 0), e **não se reporta ter marcado sem confirmar este número**.
 
 **Só os `aberto`.** Um membro `resolvido` (com `prova`), `descartado` (com `razão`) ou `caducado` (com `prazo`) já tem veredicto: pô-lo a `promovido` apagava-o e deixava o item com a `prova` e o `destino` ao mesmo tempo. Esses ficam como estão, e a pergunta do ponto 6 di-lo («2 dos 4 blocos não se marcam: já estão resolvidos»). Um membro `por-triar` também fica: ainda não foi triado.
 

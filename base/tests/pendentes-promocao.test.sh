@@ -74,5 +74,19 @@ est() { LG read --cwd "$CW" | awk -F'\t' -v i="$1" '$1==i{print $2}'; }
 LGF="$(LG path --cwd "$CW")"
 [ "$(grep -c '^- destino: BACKLOG.md · B1$' "$LGF")" = 2 ] && grep -q '^- prova: teste verde$' "$LGF" && grep -q '^- razão: fora do âmbito$' "$LGF" && ok "marcar: destino só nos dois promovidos; prova e razão intactas" || bad "destino/prova/razão: $(grep -c '^- destino:' "$LGF")"
 
+# O número do merge é lido: um grupo que falha (id inexistente) não pode acabar em sucesso silencioso
+cp "$LGF" "$T/antes-falha"
+sed -e 's/^ID_ASSUNTO=.*/ID_ASSUNTO="p-ffffff"/' -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B9"/' "$T/marcar.sh" > "$T/marcar3.sh"
+SAI="$(CWD="$CW" bash "$T/marcar3.sh" 2>"$T/err3")"; rc=$?
+[ "$rc" != 0 ] && [ -s "$T/err3" ] && [ "$SAI" != 0 ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo com id inexistente pára com exit != 0 e mensagem, sem '0' de sucesso (rc=$rc)" || bad "marcar com grupo falhado: rc=$rc saída='$SAI'"
+# Um grupo sem nenhum membro aberto também pára (já tudo promovido pela corrida anterior)
+CWD="$CW" bash "$T/marcar2.sh" >/dev/null 2>"$T/err4"; rc=$?
+[ "$rc" != 0 ] && [ -s "$T/err4" ] && cmp -s "$LGF" "$T/antes-falha" && ok "marcar: grupo sem membros abertos pára com mensagem em vez de marcar 0" || bad "marcar sem abertos: rc=$rc"
+# Caminho feliz: imprime o número que o merge confirmou
+printf 'e\t2026-07-05\tuser\t%s\n' "$(b64 "Falta decidir E")" | LG append --cwd "$CW" >/dev/null
+IE="$(LG read --cwd "$CW" | cut -f1 | tail -1)"; printf '%s\testado\taberto\n' "$IE" | LG merge --cwd "$CW" >/dev/null
+sed -e "s/^ID_ASSUNTO=.*/ID_ASSUNTO=\"$IE\"/" -e 's/^DESTINO=.*/DESTINO="BACKLOG.md · B2"/' "$T/marcar.sh" > "$T/marcar5.sh"
+[ "$(CWD="$CW" bash "$T/marcar5.sh" 2>/dev/null)" = "marcados: 1" ] && [ "$(est "$IE")" = promovido ] && ok "marcar: um item aberto, o merge confirma 1 e o bloco di-lo" || bad "marcar feliz: $(est "$IE")"
+
 echo "$PASS ok, $FAIL falhas"
 [ "$FAIL" = 0 ]
